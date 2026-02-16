@@ -1,0 +1,150 @@
+/**
+ * NVD to KEV Transformer
+ *
+ * Transforms NVD CVE data into Gondor's KEV database schema
+ */
+
+import type { NVDCveItem } from "../types/nvd";
+import type { KEVInsertRecord } from "../types/database";
+
+/**
+ * Extract English description from CVE descriptions
+ */
+function getEnglishDescription(descriptions: Array<{ lang: string; value: string }>): string {
+  const englishDesc = descriptions.find((d) => d.lang === "en" || d.lang === "en-US");
+  return englishDesc?.value || descriptions[0]?.value || "No description available";
+}
+
+/**
+ * Extract CWE ID from weaknesses
+ */
+function extractCweId(cve: NVDCveItem): string | null {
+  if (!cve.weaknesses || cve.weaknesses.length === 0) return null;
+
+  for (const weakness of cve.weaknesses) {
+    if (weakness.description && weakness.description.length > 0) {
+      const cweValue = weakness.description[0].value;
+      if (cweValue && cweValue.startsWith("CWE-")) {
+        return cweValue;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extract CVSS v4.0 metrics
+ */
+function extractCvssV4(cve: NVDCveItem): { score: number | null; severity: string | null } {
+  const cvssV4 = cve.metrics?.cvssMetricV40?.[0]?.cvssData;
+  if (!cvssV4) return { score: null, severity: null };
+
+  return {
+    score: cvssV4.baseScore,
+    severity: cvssV4.baseSeverity,
+  };
+}
+
+/**
+ * Extract vendor and product from CPE data
+ */
+function extractVendorProduct(cve: NVDCveItem): { vendor: string; product: string } {
+  // Try to extract from configurations
+  if (cve.configurations && cve.configurations.length > 0) {
+    for (const config of cve.configurations) {
+      if (config.nodes && config.nodes.length > 0) {
+        for (const node of config.nodes) {
+          if (node.cpeMatch && node.cpeMatch.length > 0) {
+            const cpe = node.cpeMatch[0].criteria;
+            // CPE format: cpe:2.3:a:vendor:product:version:...
+            const parts = cpe.split(":");
+            if (parts.length >= 5) {
+              return {
+                vendor: parts[3] || "unknown",
+                product: parts[4] || "unknown",
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback to source identifier
+  const source = cve.sourceIdentifier || "unknown";
+  return {
+    vendor: source.split("@")[0] || "unknown",
+    product: "unknown",
+  };
+}
+
+/**
+ * Transform NVD CVE item to KEV insert record
+ */
+export function transformNvdToKev(cve: NVDCveItem): KEVInsertRecord {
+  const description = getEnglishDescription(cve.descriptions);
+  const { vendor, product } = extractVendorProduct(cve);
+  const cweId = extractCweId(cve);
+  const { score: cvssV4Score, severity: cvssV4Severity } = extractCvssV4(cve);
+
+  // Parse dates
+  const publishedDate = new Date(cve.published);
+  const lastModifiedDate = new Date(cve.lastModified);
+
+  return {
+    cve_id: cve.id,
+    vendor_project: vendor,
+    product: product,
+    vulnerability_name: `${cve.id} - ${vendor} ${product}`,
+    date_added: publishedDate,
+    due_date: new Date(publishedDate.getTime() + 30 * 24 * 60 * 60 * 1000), // 30 days from published
+    required_action: "Apply updates per vendor instructions",
+    short_description: description.substring(0, 500),
+    known_ransomware_campaign_use: null,
+    notes: "",
+    cve_published_date: publishedDate,
+    is_kev: false, // Will be updated if found in CISA KEV catalog
+    kev_added_date: null,
+    raw_cve: cve,
+    kev_reference: null,
+    ssvc_exploitation: null,
+    ssvc_automatable: null,
+    ssvc_technical_impact: null,
+    cwe_id: cweId,
+    cvss_v4_base_score: cvssV4Score,
+    cvss_v4_base_severity: cvssV4Severity,
+    cve_state: cve.vulnStatus || null,
+    cve_assigner_org_id: cve.sourceIdentifier || null,
+    cve_assigner_short_name: cve.sourceIdentifier?.split("@")[0] || null,
+    cve_date_reserved: null,
+    cve_date_updated: lastModifiedDate,
+    adp_title: null,
+    adp_provider_org_id: null,
+    adp_provider_short_name: null,
+    adp_provider_date_updated: null,
+    adp_references: null,
+    adp_timeline: null,
+    adp_metrics: null,
+    cna_title: null,
+    cna_source_discovery: null,
+    cna_description_en: description,
+    cna_references: cve.references || null,
+    cna_credits: null,
+    cna_metrics: cve.metrics || null,
+    cna_affected: cve.configurations || null,
+    cna_provider_org_id: cve.sourceIdentifier || null,
+    cna_provider_short_name: cve.sourceIdentifier?.split("@")[0] || null,
+    cna_provider_date_updated: cve.lastModified,
+    cna_problem_types: cve.weaknesses || null,
+    cna_x_generator_engine: null,
+  };
+}
+
+/**
+ * Transform batch of NVD CVEs to KEV records
+ */
+export function transformBatch(cves: NVDCveItem[]): KEVInsertRecord[] {
+  return cves.map(transformNvdToKev);
+}
+
