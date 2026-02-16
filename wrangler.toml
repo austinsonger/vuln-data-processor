@@ -1,0 +1,73 @@
+# Cloudflare Workers Configuration
+# https://developers.cloudflare.com/workers/wrangler/configuration/
+
+name = "vuln-data-processor"
+main = "src/serverless/cloudflare-worker.ts"
+compatibility_date = "2024-01-01"
+node_compat = true
+
+# Account ID (replace with your Cloudflare account ID)
+# account_id = "your-account-id-here"
+
+# Workers AI model bindings (optional)
+# [ai]
+# binding = "AI"
+
+# Build configuration
+[build]
+command = "npm run build"
+
+# Environment: Development
+[env.dev]
+name = "vuln-data-processor-dev"
+vars = { ENVIRONMENT = "development" }
+
+# R2 bucket for development
+[[env.dev.r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "vuln-exports-dev"
+
+# Environment: Production
+[env.production]
+name = "vuln-data-processor-prod"
+vars = { ENVIRONMENT = "production" }
+
+# R2 bucket for production
+[[env.production.r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "vuln-exports-prod"
+
+# Cron triggers (production only)
+# Daily KEV sync at 2 AM UTC
+[env.production.triggers]
+crons = ["0 2 * * *"]
+
+# KV namespace for caching (optional)
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "your-kv-namespace-id"
+# preview_id = "your-preview-kv-namespace-id"
+
+# Durable Objects (optional - for long-running tasks)
+# [[durable_objects.bindings]]
+# name = "VULN_PROCESSOR"
+# class_name = "VulnProcessor"
+# script_name = "vuln-data-processor"
+
+# Analytics Engine (optional - for logging)
+# [[analytics_engine_datasets]]
+# binding = "ANALYTICS"
+
+# Secrets (set via: wrangler secret put SECRET_NAME)
+# - DATABASE_URL
+# - NVD_API_KEY
+
+# Routes (if using custom domain)
+# [[routes]]
+# pattern = "api.yourdomain.com/*"
+# zone_name = "yourdomain.com"
+
+# Limits
+# [limits]
+# cpu_ms = 50  # CPU time limit in milliseconds (default: 50ms on free tier)
+

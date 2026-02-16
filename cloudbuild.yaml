@@ -1,0 +1,93 @@
+# Google Cloud Build Configuration
+# CI/CD pipeline for deploying to Google Cloud Functions
+
+steps:
+  # Step 1: Install dependencies
+  - name: 'node:20'
+    entrypoint: npm
+    args: ['install']
+
+  # Step 2: Run type checking
+  - name: 'node:20'
+    entrypoint: npm
+    args: ['run', 'type-check']
+
+  # Step 3: Build the project
+  - name: 'node:20'
+    entrypoint: npm
+    args: ['run', 'build']
+
+  # Step 4: Deploy main HTTP function
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - functions
+      - deploy
+      - vuln-data-processor
+      - --gen2
+      - --runtime=nodejs20
+      - --region=us-central1
+      - --source=.
+      - --entry-point=processVulnData
+      - --trigger-http
+      - --allow-unauthenticated
+      - --memory=2GB
+      - --timeout=540s
+      - --max-instances=10
+      - --set-env-vars=STORAGE_PROVIDER=gcs,NODE_ENV=production
+      - --set-secrets=DATABASE_URL=DATABASE_URL:latest,NVD_API_KEY=NVD_API_KEY:latest
+
+  # Step 5: Deploy scheduled KEV sync function
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - functions
+      - deploy
+      - daily-kev-sync
+      - --gen2
+      - --runtime=nodejs20
+      - --region=us-central1
+      - --source=.
+      - --entry-point=dailyKEVSync
+      - --trigger-topic=daily-kev-sync
+      - --memory=1GB
+      - --timeout=300s
+      - --max-instances=1
+      - --set-env-vars=STORAGE_PROVIDER=gcs,NODE_ENV=production
+      - --set-secrets=DATABASE_URL=DATABASE_URL:latest
+
+  # Step 6: Create Pub/Sub topic (if it doesn't exist)
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        gcloud pubsub topics create daily-kev-sync || echo "Topic already exists"
+
+  # Step 7: Create Cloud Scheduler job (if it doesn't exist)
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        gcloud scheduler jobs create pubsub daily-kev-sync-job \
+          --schedule="0 2 * * *" \
+          --topic=daily-kev-sync \
+          --message-body='{"trigger":"scheduled"}' \
+          --time-zone="America/New_York" \
+          --location=us-central1 || echo "Scheduler job already exists"
+
+# Build timeout (20 minutes)
+timeout: 1200s
+
+# Options
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'N1_HIGHCPU_8'
+
+# Substitutions (can be overridden)
+substitutions:
+  _REGION: us-central1
+  _MEMORY: 2GB
+  _TIMEOUT: 540s
+
