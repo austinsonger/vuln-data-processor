@@ -39,14 +39,10 @@ export interface KEVSyncDependencies {
     updateKEVMetadata: (
       cveId: string,
       updates: {
-        is_cisa_kev?: boolean | null;
-        kev_date_added?: Date | null;
-        kev_due_date?: Date | null;
-        kev_required_action?: string | null;
-        kev_vulnerability_name?: string | null;
-        kev_known_ransomware?: boolean | null;
-        kev_notes?: string | null;
-        kev_updated_at?: Date | null;
+        dateAdded?: Date | null;
+        dueDate?: Date | null;
+        requiredAction?: string | null;
+        vulnerabilityName?: string | null;
       }
     ) => Promise<boolean>;
   };
@@ -66,6 +62,9 @@ export class KEVSyncService {
     this.dbClient = deps.dbClient ?? new DatabaseClient();
     this.maxMissingCveFetches =
       deps.maxMissingCveFetches ?? env.MAX_MISSING_CVE_FETCHES;
+
+    const dbClientSource = deps.dbClient ? "injected" : "fallback";
+    console.log(`[KEVSyncService] Initialized with ${dbClientSource} dbClient`);
   }
 
   /**
@@ -111,19 +110,27 @@ export class KEVSyncService {
       for (const kevVuln of catalog.vulnerabilities) {
         try {
           const updateResult = await this.processKEVRecord(kevVuln, dryRun);
-          
+
           if (updateResult.matched) {
             result.totalMatched++;
           }
-          
+
           if (updateResult.updated) {
             result.totalUpdated++;
           }
         } catch (error) {
           result.totalFailed++;
+          const errorMessage = error instanceof Error ? error.message : String(error);
           result.errors.push({
             cveId: kevVuln.cveID,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage,
+          });
+
+          // Log detailed error information for debugging
+          console.error(`❌ Failed to process KEV record ${kevVuln.cveID}:`, {
+            error: errorMessage,
+            stack: error instanceof Error ? error.stack : undefined,
+            cveId: kevVuln.cveID,
           });
         }
       }
@@ -144,55 +151,60 @@ export class KEVSyncService {
     kevVuln: KEVVulnerability,
     dryRun: boolean
   ): Promise<{ matched: boolean; updated: boolean }> {
-    const existing = await this.dbClient.getKEVByCveId(kevVuln.cveID);
-    const kevUpdates = this.buildKevUpdates(kevVuln);
+    try {
+      const existing = await this.dbClient.getKEVByCveId(kevVuln.cveID);
+      const kevUpdates = this.buildKevUpdates(kevVuln);
 
-    if (!existing) {
-      if (this.missingFetches >= this.maxMissingCveFetches) {
-        throw new Error(
-          `Missing CVE fetch limit reached (${this.maxMissingCveFetches})`
-        );
-      }
+      if (!existing) {
+        if (this.missingFetches >= this.maxMissingCveFetches) {
+          throw new Error(
+            `Missing CVE fetch limit reached (${this.maxMissingCveFetches})`
+          );
+        }
 
-      this.missingFetches += 1;
-      const nvdResponse = await this.nvdClient.fetchCVEs({ cveId: kevVuln.cveID });
-      const nvdCve = nvdResponse.vulnerabilities?.[0]?.cve;
+        this.missingFetches += 1;
+        const nvdResponse = await this.nvdClient.fetchCVEs({ cveId: kevVuln.cveID });
+        const nvdCve = nvdResponse.vulnerabilities?.[0]?.cve;
 
-      if (!nvdCve) {
-        throw new Error(`CVE ${kevVuln.cveID} not found in NVD`);
+        if (!nvdCve) {
+          throw new Error(`CVE ${kevVuln.cveID} not found in NVD`);
+        }
+
+        if (dryRun) {
+          return { matched: true, updated: false };
+        }
+
+        const record = transformNvdToKev(nvdCve);
+        await this.dbClient.insertKEV({
+          ...record,
+          ...kevUpdates,
+        });
+
+        return { matched: true, updated: true };
       }
 
       if (dryRun) {
         return { matched: true, updated: false };
       }
 
-      const record = transformNvdToKev(nvdCve);
-      await this.dbClient.insertKEV({
-        ...record,
-        ...kevUpdates,
-      });
-
+      await this.dbClient.updateKEVMetadata(kevVuln.cveID, kevUpdates);
       return { matched: true, updated: true };
+    } catch (error) {
+      // Re-throw with additional context
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Failed to process KEV record ${kevVuln.cveID}: ${errorMessage}`
+      );
     }
-
-    if (dryRun) {
-      return { matched: true, updated: false };
-    }
-
-    await this.dbClient.updateKEVMetadata(kevVuln.cveID, kevUpdates);
-    return { matched: true, updated: true };
   }
 
   private buildKevUpdates(kevVuln: KEVVulnerability) {
+    // Only update columns that exist in the database schema
     return {
-      is_cisa_kev: true,
-      kev_date_added: new Date(kevVuln.dateAdded),
-      kev_due_date: new Date(kevVuln.dueDate),
-      kev_required_action: kevVuln.requiredAction,
-      kev_vulnerability_name: kevVuln.vulnerabilityName,
-      kev_known_ransomware: kevVuln.knownRansomwareCampaignUse === "Known",
-      kev_notes: kevVuln.notes ?? null,
-      kev_updated_at: new Date(),
+      dateAdded: new Date(kevVuln.dateAdded),
+      dueDate: new Date(kevVuln.dueDate),
+      requiredAction: kevVuln.requiredAction,
+      vulnerabilityName: kevVuln.vulnerabilityName,
     };
   }
 }

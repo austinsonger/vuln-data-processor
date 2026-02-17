@@ -5,6 +5,7 @@
  */
 
 import { env } from "../config/env";
+import { logger } from "../utils/logger";
 import type { NVDApiResponse, NVDCveItem } from "../types/nvd";
 import { nvdApiResponseSchema } from "../types/nvd";
 
@@ -35,28 +36,61 @@ export class NVDClient {
   async fetchCVEs(options: FetchOptions = {}): Promise<NVDApiResponse> {
     const url = this.buildUrl(options);
     const headers = this.buildHeaders();
+    const startTime = Date.now();
 
-    console.log(`🔍 Fetching CVEs from NVD: ${url}`);
+    logger.debug("Building NVD API request", {
+      operation: "fetchCVEs",
+      url,
+      options,
+    });
 
     try {
+      logger.info("Fetching CVEs from NVD API", {
+        operation: "fetchCVEs",
+        startIndex: options.startIndex,
+        resultsPerPage: options.resultsPerPage,
+      });
+
       const response = await fetch(url, { headers });
 
       if (!response.ok) {
-        throw new Error(`NVD API error: ${response.status} ${response.statusText}`);
+        const errorMsg = `NVD API error: ${response.status} ${response.statusText}`;
+        logger.error("NVD API request failed", new Error(errorMsg), {
+          operation: "fetchCVEs",
+          statusCode: response.status,
+          statusText: response.statusText,
+        });
+        throw new Error(errorMsg);
       }
 
       const data = await response.json();
       const validated = nvdApiResponseSchema.parse(data);
+      const duration = Date.now() - startTime;
 
-      console.log(
-        `✅ Fetched ${validated.vulnerabilities.length} CVEs (${validated.startIndex + 1}-${validated.startIndex + validated.resultsPerPage} of ${validated.totalResults})`
-      );
+      logger.info("Successfully fetched CVEs from NVD", {
+        operation: "fetchCVEs",
+        startIndex: validated.startIndex,
+        resultsPerPage: validated.resultsPerPage,
+        totalResults: validated.totalResults,
+      }, {
+        fetchedCount: validated.vulnerabilities.length,
+        duration,
+        throughput: Math.round((validated.vulnerabilities.length / duration) * 1000),
+      });
 
       return validated;
     } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Failed to fetch CVEs from NVD: ${error.message}`);
-      }
+      const duration = Date.now() - startTime;
+      logger.error(
+        "Failed to fetch CVEs from NVD",
+        error,
+        {
+          operation: "fetchCVEs",
+          startIndex: options.startIndex,
+          resultsPerPage: options.resultsPerPage,
+        },
+        { duration }
+      );
       throw error;
     }
   }
@@ -68,29 +102,69 @@ export class NVDClient {
     let startIndex = options.startIndex ?? 0;
     const resultsPerPage = options.resultsPerPage ?? 100;
     let totalResults = 0;
+    let batchNumber = 0;
+    const operationStartTime = Date.now();
 
-    do {
-      const response = await this.fetchCVEs({
-        ...options,
-        startIndex,
+    logger.startOperation("fetchAllCVEs", {
+      startIndex,
+      resultsPerPage,
+      cveId: options.cveId,
+    });
+
+    try {
+      do {
+        batchNumber++;
+        const response = await this.fetchCVEs({
+          ...options,
+          startIndex,
+          resultsPerPage,
+        });
+
+        totalResults = response.totalResults;
+        const cves = response.vulnerabilities.map((v) => v.cve);
+
+        if (cves.length > 0) {
+          logger.logBatchProgress(batchNumber, resultsPerPage, cves.length, 0, {
+            operation: "fetchAllCVEs",
+            totalResults,
+            progress: `${startIndex + cves.length}/${totalResults}`,
+          });
+          yield cves;
+        }
+
+        startIndex += resultsPerPage;
+
+        // Rate limiting
+        if (startIndex < totalResults) {
+          logger.debug(`Rate limiting before next batch`, {
+            operation: "fetchAllCVEs",
+            batchNumber,
+            delayMs: this.rateLimitDelay,
+          });
+          await this.sleep(this.rateLimitDelay);
+        }
+      } while (startIndex < totalResults);
+
+      const totalDuration = Date.now() - operationStartTime;
+      logger.endOperation("fetchAllCVEs", totalDuration, {
+        totalBatches: batchNumber,
+        totalCves: totalResults,
         resultsPerPage,
       });
-
-      totalResults = response.totalResults;
-      const cves = response.vulnerabilities.map((v) => v.cve);
-
-      if (cves.length > 0) {
-        yield cves;
-      }
-
-      startIndex += resultsPerPage;
-
-      // Rate limiting
-      if (startIndex < totalResults) {
-        console.log(`⏳ Rate limiting: waiting ${this.rateLimitDelay}ms...`);
-        await this.sleep(this.rateLimitDelay);
-      }
-    } while (startIndex < totalResults);
+    } catch (error) {
+      const totalDuration = Date.now() - operationStartTime;
+      logger.error(
+        "Error during fetchAllCVEs pagination",
+        error,
+        {
+          operation: "fetchAllCVEs",
+          batchNumber,
+          startIndex,
+        },
+        { duration: totalDuration }
+      );
+      throw error;
+    }
 
     console.log(`✅ Completed fetching all ${totalResults} CVEs`);
   }

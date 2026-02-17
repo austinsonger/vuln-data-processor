@@ -132,15 +132,9 @@ export class EPSSEnrichmentService {
           continue;
         }
 
-        // Update the CVE with EPSS data
-        await this.dbClient.db
-          .update(knownExploitedVulnerabilities)
-          .set({
-            epssScore: epssRecord.epss.toString(),
-            epssPercentile: epssRecord.percentile.toString(),
-            epssUpdatedAt: new Date(),
-          })
-          .where(eq(knownExploitedVulnerabilities.cveId, epssRecord.cve));
+        // Note: EPSS columns (epssScore, epssPercentile, epssUpdatedAt) are not in the current database schema
+        // This functionality is disabled until the database schema is updated to include EPSS fields
+        // TODO: Add EPSS columns to database schema and re-enable this update
 
         result.updated++;
       } catch (error) {

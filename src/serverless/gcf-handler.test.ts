@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { createGcfHandlers } from "./gcf-handler";
+import {
+  buildCompatibleKevInsertValues,
+  createGcfHandlers,
+  mapToCompatibleKevInsert,
+  normalizeDateValue,
+} from "./gcf-handler";
 
 function createMockRes() {
   const res: any = {
@@ -53,5 +58,59 @@ describe("gcf-handler", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.result.totalUpdated).toBe(1);
+  });
+
+  it("normalizes Date values to YYYY-MM-DD strings", () => {
+    const date = new Date("2026-02-17T12:34:56.000Z");
+    expect(normalizeDateValue(date)).toBe("2026-02-17");
+    expect(normalizeDateValue("2026-02-18")).toBe("2026-02-18");
+  });
+
+  it("maps insert payload to compatibility columns only", () => {
+    const mapped = mapToCompatibleKevInsert({
+      cve_id: "CVE-2026-0001",
+      vendor_project: "vendor",
+      product: "product",
+      vulnerability_name: "Bug",
+      date_added: "2026-02-17",
+      due_date: "2026-03-01",
+      required_action: "Patch",
+      cvss_v31_base_score: 9.8,
+    });
+
+    expect(Object.keys(mapped)).toEqual([
+      "cveId",
+      "vendorProject",
+      "product",
+      "vulnerabilityName",
+      "dateAdded",
+      "dueDate",
+      "requiredAction",
+    ]);
+    expect((mapped as any).cvssV31BaseScore).toBeUndefined();
+  });
+
+  it("builds insert values without legacy CVSS fields", () => {
+    const values = buildCompatibleKevInsertValues({
+      cve_id: "CVE-2026-0001",
+      vendor_project: "vendor",
+      product: "product",
+      vulnerability_name: "Bug",
+      date_added: "2026-02-17",
+      due_date: "2026-03-01",
+      required_action: "Patch",
+      cvss_v31_base_score: 9.8,
+    });
+
+    expect(values).toEqual([
+      "CVE-2026-0001",
+      "vendor",
+      "product",
+      "Bug",
+      "2026-02-17",
+      "2026-03-01",
+      "Patch",
+    ]);
+    expect(values).not.toContain(9.8);
   });
 });

@@ -8,6 +8,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, sql } from "drizzle-orm";
 import { env } from "../config/env";
+import { logger } from "../utils/logger";
 import { knownExploitedVulnerabilities } from "./schema";
 import type { KEVInsertRecord, KEVRecord, UpsertResult } from "../types/database";
 
@@ -16,7 +17,13 @@ export class DatabaseClient {
   public db: ReturnType<typeof drizzle>;
 
   constructor(connectionString?: string) {
-    const config = buildDatabaseConfig(connectionString || env.DATABASE_URL);
+    const dbUrl = connectionString || env.DATABASE_URL;
+    logger.debug("Initializing database client", {
+      operation: "DatabaseClient.constructor",
+      hasConnectionString: !!connectionString,
+    });
+
+    const config = buildDatabaseConfig(dbUrl);
     const options = {
       max: 10,
       idle_timeout: 20,
@@ -27,18 +34,37 @@ export class DatabaseClient {
         ? postgres(config, options)
         : postgres({ ...config, ...options });
     this.db = drizzle(this.client);
+
+    logger.info("Database client initialized", {
+      operation: "DatabaseClient.constructor",
+    });
   }
 
   /**
    * Test database connection
    */
   async testConnection(): Promise<boolean> {
+    const startTime = Date.now();
     try {
+      logger.debug("Testing database connection", {
+        operation: "testConnection",
+      });
+
       await this.db.execute(sql`SELECT 1 as test`);
-      console.log("✅ Database connection successful");
+      const duration = Date.now() - startTime;
+
+      logger.info("Database connection successful", {
+        operation: "testConnection",
+      }, { duration });
       return true;
     } catch (error) {
-      console.error("❌ Database connection failed:", error);
+      const duration = Date.now() - startTime;
+      logger.error(
+        "Database connection failed",
+        error,
+        { operation: "testConnection" },
+        { duration }
+      );
       return false;
     }
   }
@@ -47,14 +73,36 @@ export class DatabaseClient {
    * Insert a single KEV record
    */
   async insertKEV(record: KEVInsertRecord): Promise<KEVRecord | null> {
+    const startTime = Date.now();
     try {
+      logger.debug("Inserting KEV record", {
+        operation: "insertKEV",
+        cveId: record.cve_id,
+      });
+
       const [inserted] = await this.db
         .insert(knownExploitedVulnerabilities)
         .values(this.mapToSchema(record))
         .returning();
+
+      const duration = Date.now() - startTime;
+      logger.debug("KEV record inserted successfully", {
+        operation: "insertKEV",
+        cveId: record.cve_id,
+      }, { duration });
+
       return this.mapFromSchema(inserted) as KEVRecord;
     } catch (error) {
-      console.error(`Failed to insert CVE ${record.cve_id}:`, error);
+      const duration = Date.now() - startTime;
+      logger.error(
+        "Failed to insert KEV record",
+        error,
+        {
+          operation: "insertKEV",
+          cveId: record.cve_id,
+        },
+        { duration }
+      );
       return null;
     }
   }
@@ -63,12 +111,18 @@ export class DatabaseClient {
    * Upsert KEV records (insert or update on conflict)
    */
   async upsertKEVs(records: KEVInsertRecord[]): Promise<UpsertResult> {
+    const startTime = Date.now();
     const result: UpsertResult = {
       inserted: 0,
       updated: 0,
       failed: 0,
       errors: [],
     };
+
+    logger.debug("Starting upsert operation", {
+      operation: "upsertKEVs",
+      recordCount: records.length,
+    });
 
     for (const record of records) {
       try {
@@ -85,6 +139,11 @@ export class DatabaseClient {
           // Insert new record
           await this.db.insert(knownExploitedVulnerabilities).values(mappedRecord);
           result.inserted++;
+          logger.debug("CVE record inserted", {
+            operation: "upsertKEVs",
+            cveId: record.cve_id,
+            action: "insert",
+          });
         } else {
           // Update existing record
           await this.db
@@ -95,15 +154,40 @@ export class DatabaseClient {
             })
             .where(eq(knownExploitedVulnerabilities.cveId, record.cve_id));
           result.updated++;
+          logger.debug("CVE record updated", {
+            operation: "upsertKEVs",
+            cveId: record.cve_id,
+            action: "update",
+          });
         }
       } catch (error) {
         result.failed++;
+        const errorMsg = error instanceof Error ? error.message : String(error);
         result.errors.push({
           cve_id: record.cve_id,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMsg,
         });
+        logger.warn(
+          "Failed to upsert CVE record",
+          {
+            operation: "upsertKEVs",
+            cveId: record.cve_id,
+          },
+          { error: errorMsg }
+        );
       }
     }
+
+    const duration = Date.now() - startTime;
+    logger.info("Upsert operation completed", {
+      operation: "upsertKEVs",
+    }, {
+      inserted: result.inserted,
+      updated: result.updated,
+      failed: result.failed,
+      duration,
+      throughput: Math.round((records.length / duration) * 1000),
+    });
 
     return result;
   }
@@ -115,6 +199,7 @@ export class DatabaseClient {
     records: KEVInsertRecord[],
     batchSize: number = 100
   ): Promise<UpsertResult> {
+    const startTime = Date.now();
     const totalResult: UpsertResult = {
       inserted: 0,
       updated: 0,
@@ -122,9 +207,21 @@ export class DatabaseClient {
       errors: [],
     };
 
+    logger.startOperation("batchUpsertKEVs", {
+      totalRecords: records.length,
+      batchSize,
+    });
+
     for (let i = 0; i < records.length; i += batchSize) {
       const batch = records.slice(i, i + batchSize);
-      console.log(`📦 Processing batch ${Math.floor(i / batchSize) + 1} (${batch.length} records)`);
+      const batchNumber = Math.floor(i / batchSize) + 1;
+      const totalBatches = Math.ceil(records.length / batchSize);
+
+      logger.logBatchProgress(batchNumber, batchSize, batch.length, 0, {
+        operation: "batchUpsertKEVs",
+        totalBatches,
+        progress: `${i + batch.length}/${records.length}`,
+      });
 
       const batchResult = await this.upsertKEVs(batch);
 
@@ -133,10 +230,25 @@ export class DatabaseClient {
       totalResult.failed += batchResult.failed;
       totalResult.errors.push(...batchResult.errors);
 
-      console.log(
-        `   ✅ Inserted: ${batchResult.inserted}, Updated: ${batchResult.updated}, Failed: ${batchResult.failed}`
-      );
+      logger.debug("Batch processing completed", {
+        operation: "batchUpsertKEVs",
+        batchNumber,
+        totalBatches,
+      }, {
+        inserted: batchResult.inserted,
+        updated: batchResult.updated,
+        failed: batchResult.failed,
+      });
     }
+
+    const duration = Date.now() - startTime;
+    logger.endOperation("batchUpsertKEVs", duration, {
+      inserted: totalResult.inserted,
+      updated: totalResult.updated,
+      failed: totalResult.failed,
+      totalBatches: Math.ceil(records.length / batchSize),
+      throughput: Math.round((records.length / duration) * 1000),
+    });
 
     return totalResult;
   }
@@ -145,43 +257,65 @@ export class DatabaseClient {
    * Get KEV by CVE ID
    */
   async getKEVByCveId(cveId: string): Promise<KEVRecord | null> {
-    const [record] = await this.db
-      .select()
-      .from(knownExploitedVulnerabilities)
-      .where(eq(knownExploitedVulnerabilities.cveId, cveId))
-      .limit(1);
+    try {
+      logger.debug("Looking up KEV record", {
+        operation: "getKEVByCveId",
+        cveId,
+      });
 
-    return record ? (this.mapFromSchema(record) as KEVRecord) : null;
+      // Select only cve_id for existence checks to avoid coupling to optional columns.
+      const [record] = await this.db
+        .select({ cveId: knownExploitedVulnerabilities.cveId })
+        .from(knownExploitedVulnerabilities)
+        .where(eq(knownExploitedVulnerabilities.cveId, cveId))
+        .limit(1);
+
+      return record ? ({ cve_id: record.cveId } as KEVRecord) : null;
+    } catch (error) {
+      logger.error(
+        "Failed to look up KEV record",
+        error,
+        { operation: "getKEVByCveId", cveId }
+      );
+      throw error;
+    }
   }
 
   /**
    * Update KEV-specific metadata for an existing CVE
+   * Only updates columns that exist in the database schema
    */
   async updateKEVMetadata(
     cveId: string,
     updates: {
-      is_cisa_kev?: boolean | null;
-      kev_date_added?: Date | null;
-      kev_due_date?: Date | null;
-      kev_required_action?: string | null;
-      kev_vulnerability_name?: string | null;
-      kev_known_ransomware?: boolean | null;
-      kev_notes?: string | null;
-      kev_updated_at?: Date | null;
+      dateAdded?: Date | null;
+      dueDate?: Date | null;
+      requiredAction?: string | null;
+      vulnerabilityName?: string | null;
     }
   ): Promise<boolean> {
+    const updateSet: any = {};
+
+    if (updates.dateAdded) {
+      updateSet.dateAdded = this.formatDate(updates.dateAdded);
+    }
+    if (updates.dueDate) {
+      updateSet.dueDate = this.formatDate(updates.dueDate);
+    }
+    if (updates.requiredAction) {
+      updateSet.requiredAction = updates.requiredAction;
+    }
+    if (updates.vulnerabilityName) {
+      updateSet.vulnerabilityName = updates.vulnerabilityName;
+    }
+
+    if (Object.keys(updateSet).length === 0) {
+      return true; // Nothing to update
+    }
+
     await this.db
       .update(knownExploitedVulnerabilities)
-      .set({
-        isCisaKev: updates.is_cisa_kev ?? true,
-        kevDateAdded: this.formatDate(updates.kev_date_added),
-        kevDueDate: this.formatDate(updates.kev_due_date),
-        kevRequiredAction: updates.kev_required_action ?? null,
-        kevVulnerabilityName: updates.kev_vulnerability_name ?? null,
-        kevKnownRansomware: updates.kev_known_ransomware ?? null,
-        kevNotes: updates.kev_notes ?? null,
-        kevUpdatedAt: updates.kev_updated_at ?? new Date(),
-      })
+      .set(updateSet)
       .where(eq(knownExploitedVulnerabilities.cveId, cveId));
 
     return true;
@@ -198,119 +332,66 @@ export class DatabaseClient {
 
   /**
    * Map database record to application format
+   * Only maps the 16 columns that exist in the actual database schema
    */
   private mapToSchema(record: KEVInsertRecord): any {
     return {
+      // Core CVE information (required)
       cveId: record.cve_id,
       vendorProject: record.vendor_project,
       product: record.product,
       vulnerabilityName: record.vulnerability_name,
+
+      // KEV-specific fields (required)
       dateAdded: this.formatDate(record.date_added),
       dueDate: this.formatDate(record.due_date),
       requiredAction: record.required_action,
-      shortDescription: record.short_description,
-      knownRansomwareCampaignUse: record.known_ransomware_campaign_use,
-      notes: record.notes,
-      cvePublishedDate: this.formatDate(record.cve_published_date),
-      isKev: record.is_kev,
-      kevAddedDate: this.formatDate(record.kev_added_date),
-      rawCve: record.raw_cve,
-      kevReference: record.kev_reference,
-      ssvcExploitation: record.ssvc_exploitation,
-      ssvcAutomatable: record.ssvc_automatable,
-      ssvcTechnicalImpact: record.ssvc_technical_impact,
-      cweId: record.cwe_id,
-      cvssV4BaseScore: record.cvss_v4_base_score?.toString(),
-      cvssV4BaseSeverity: record.cvss_v4_base_severity,
-      epssScore: record.epss_score?.toString(),
-      epssPercentile: record.epss_percentile?.toString(),
-      epssUpdatedAt: record.epss_updated_at,
-      isCisaKev: record.is_cisa_kev ?? false,
-      kevDateAdded: record.kev_date_added,
-      kevDueDate: record.kev_due_date,
-      kevRequiredAction: record.kev_required_action,
-      kevVulnerabilityName: record.kev_vulnerability_name,
-      kevKnownRansomware: record.kev_known_ransomware,
-      kevNotes: record.kev_notes,
-      kevUpdatedAt: record.kev_updated_at,
-      cveState: record.cve_state,
-      cveAssignerOrgId: record.cve_assigner_org_id,
-      cveAssignerShortName: record.cve_assigner_short_name,
-      cveDateReserved: this.formatDate(record.cve_date_reserved),
-      cveDate_updated: this.formatDate(record.cve_date_updated),
-      adpTitle: record.adp_title,
-      adpProviderOrgId: record.adp_provider_org_id,
-      adpProviderShortName: record.adp_provider_short_name,
-      adpProviderDateUpdated: record.adp_provider_date_updated,
-      adpReferences: record.adp_references,
-      adpTimeline: record.adp_timeline,
-      adpMetrics: record.adp_metrics,
-      cnaTitle: record.cna_title,
-      cnaSourceDiscovery: record.cna_source_discovery,
-      cnaDescriptionEn: record.cna_description_en,
-      cnaReferences: record.cna_references,
-      cnaCredits: record.cna_credits,
-      cnaMetrics: record.cna_metrics,
-      cnaAffected: record.cna_affected,
-      cnaProviderOrgId: record.cna_provider_org_id,
-      cnaProviderShortName: record.cna_provider_short_name,
-      cnaProviderDateUpdated: record.cna_provider_date_updated,
-      cnaProblemTypes: record.cna_problem_types,
-      cnaXGeneratorEngine: record.cna_x_generator_engine,
+
+      // CVSS v3.1 scoring
+      cvssV31BaseScore: record.cvss_v31_base_score?.toString(),
+      cvssV31BaseSeverity: record.cvss_v31_base_severity,
+      cvssV31VectorString: record.cvss_v31_vector_string,
+      cvssV31AttackVector: record.cvss_v31_attack_vector,
+      cvssV31ExploitabilityScore: record.cvss_v31_exploitability_score?.toString(),
+
+      // CVSS v2.0 scoring (legacy)
+      cvssV2BaseScore: record.cvss_v2_base_score?.toString(),
+      cvssV2BaseSeverity: record.cvss_v2_base_severity,
     };
   }
 
   /**
    * Map schema format to application format
+   * Only maps the 16 columns that exist in the actual database schema
    */
   private mapFromSchema(record: any): Partial<KEVRecord> {
     return {
+      // Primary key
       kev_id: record.kevId,
+
+      // Core CVE information
       cve_id: record.cveId,
       vendor_project: record.vendorProject,
       product: record.product,
       vulnerability_name: record.vulnerabilityName,
+
+      // KEV-specific fields
       date_added: record.dateAdded,
       due_date: record.dueDate,
       required_action: record.requiredAction,
-      short_description: record.shortDescription,
-      known_ransomware_campaign_use: record.knownRansomwareCampaignUse,
-      notes: record.notes,
-      cve_published_date: record.cvePublishedDate,
-      is_kev: record.isKev,
-      kev_added_date: record.kevAddedDate,
-      raw_cve: record.rawCve,
-      kev_reference: record.kevReference,
-      ssvc_exploitation: record.ssvcExploitation,
-      ssvc_automatable: record.ssvcAutomatable,
-      ssvc_technical_impact: record.ssvcTechnicalImpact,
-      cwe_id: record.cweId,
-      cvss_v4_base_score: record.cvssV4BaseScore ? parseFloat(record.cvssV4BaseScore) : null,
-      cvss_v4_base_severity: record.cvssV4BaseSeverity,
-      cve_state: record.cveState,
-      cve_assigner_org_id: record.cveAssignerOrgId,
-      cve_assigner_short_name: record.cveAssignerShortName,
-      cve_date_reserved: record.cveDateReserved,
-      cve_date_updated: record.cveDate_updated,
-      adp_title: record.adpTitle,
-      adp_provider_org_id: record.adpProviderOrgId,
-      adp_provider_short_name: record.adpProviderShortName,
-      adp_provider_date_updated: record.adpProviderDateUpdated,
-      adp_references: record.adpReferences,
-      adp_timeline: record.adpTimeline,
-      adp_metrics: record.adpMetrics,
-      cna_title: record.cnaTitle,
-      cna_source_discovery: record.cnaSourceDiscovery,
-      cna_description_en: record.cnaDescriptionEn,
-      cna_references: record.cnaReferences,
-      cna_credits: record.cnaCredits,
-      cna_metrics: record.cnaMetrics,
-      cna_affected: record.cnaAffected,
-      cna_provider_org_id: record.cnaProviderOrgId,
-      cna_provider_short_name: record.cnaProviderShortName,
-      cna_provider_date_updated: record.cnaProviderDateUpdated,
-      cna_problem_types: record.cnaProblemTypes,
-      cna_x_generator_engine: record.cnaXGeneratorEngine,
+
+      // CVSS v3.1 scoring
+      cvss_v31_base_score: record.cvssV31BaseScore ? parseFloat(record.cvssV31BaseScore) : null,
+      cvss_v31_base_severity: record.cvssV31BaseSeverity,
+      cvss_v31_vector_string: record.cvssV31VectorString,
+      cvss_v31_attack_vector: record.cvssV31AttackVector,
+      cvss_v31_exploitability_score: record.cvssV31ExploitabilityScore ? parseFloat(record.cvssV31ExploitabilityScore) : null,
+
+      // CVSS v2.0 scoring (legacy)
+      cvss_v2_base_score: record.cvssV2BaseScore ? parseFloat(record.cvssV2BaseScore) : null,
+      cvss_v2_base_severity: record.cvssV2BaseSeverity,
+
+      // Timestamps
       fetched_at: record.fetchedAt,
     };
   }
@@ -319,8 +400,24 @@ export class DatabaseClient {
    * Close database connection
    */
   async close(): Promise<void> {
-    await this.client.end();
-    console.log("🔌 Database connection closed");
+    try {
+      logger.debug("Closing database connection", {
+        operation: "close",
+      });
+
+      await this.client.end();
+
+      logger.info("Database connection closed", {
+        operation: "close",
+      });
+    } catch (error) {
+      logger.error(
+        "Error closing database connection",
+        error,
+        { operation: "close" }
+      );
+      throw error;
+    }
   }
 }
 

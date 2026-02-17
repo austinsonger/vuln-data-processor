@@ -14,6 +14,7 @@ import { KEVSyncService } from "./services/kev-sync";
 import type { KEVSyncOptions } from "./services/kev-sync";
 import { ExportService } from "./services/export";
 import type { ExportOptions } from "./services/export";
+import { logger } from "./utils/logger";
 
 const COMMANDS = {
   import: "Import CVEs from NVD into the database",
@@ -240,14 +241,31 @@ For more information, visit: https://github.com/austinsonger/vuln-data-processor
 async function main(): Promise<void> {
   const { command, options } = parseArgs();
 
+  logger.info("CLI command started", {
+    operation: "cli.main",
+    command,
+  }, {
+    options: JSON.stringify(options),
+  });
+
   switch (command) {
     case "import": {
       const importer = new CVEImporter();
       try {
+        logger.info("Executing import command", {
+          operation: "cli.import",
+        });
         await importer.import(options);
+        logger.info("Import command completed successfully", {
+          operation: "cli.import",
+        });
         process.exit(0);
       } catch (error) {
-        console.error("❌ Import failed:", error);
+        logger.error(
+          "Import command failed",
+          error,
+          { operation: "cli.import" }
+        );
         process.exit(1);
       }
       break;
@@ -256,7 +274,21 @@ async function main(): Promise<void> {
     case "enrich": {
       const enrichmentService = new EPSSEnrichmentService();
       try {
+        logger.info("Executing enrich command", {
+          operation: "cli.enrich",
+        });
         const result = await enrichmentService.enrichCVEs(options);
+
+        logger.info("Enrich command completed successfully", {
+          operation: "cli.enrich",
+        }, {
+          totalEpssRecords: result.totalEpssRecords,
+          totalMatched: result.totalMatched,
+          totalUpdated: result.totalUpdated,
+          totalFailed: result.totalFailed,
+          duration: result.duration,
+          errorCount: result.errors.length,
+        });
 
         console.log("\n============================================================");
         console.log("📊 EPSS Enrichment Summary");
@@ -280,7 +312,11 @@ async function main(): Promise<void> {
         console.log("============================================================\n");
         process.exit(0);
       } catch (error) {
-        console.error("❌ Enrichment failed:", error);
+        logger.error(
+          "Enrich command failed",
+          error,
+          { operation: "cli.enrich" }
+        );
         process.exit(1);
       }
       break;
@@ -289,7 +325,22 @@ async function main(): Promise<void> {
     case "kev-sync": {
       const kevSyncService = new KEVSyncService();
       try {
+        logger.info("Executing kev-sync command", {
+          operation: "cli.kevSync",
+        });
         const result = await kevSyncService.syncKEV(options);
+
+        logger.info("KEV sync command completed successfully", {
+          operation: "cli.kevSync",
+        }, {
+          catalogVersion: result.catalogVersion,
+          totalKevRecords: result.totalKevRecords,
+          totalMatched: result.totalMatched,
+          totalUpdated: result.totalUpdated,
+          totalFailed: result.totalFailed,
+          duration: result.duration,
+          errorCount: result.errors.length,
+        });
 
         console.log("\n============================================================");
         console.log("📊 CISA KEV Sync Summary");
@@ -315,7 +366,11 @@ async function main(): Promise<void> {
         console.log("============================================================\n");
         process.exit(0);
       } catch (error) {
-        console.error("❌ KEV sync failed:", error);
+        logger.error(
+          "KEV sync command failed",
+          error,
+          { operation: "cli.kevSync" }
+        );
         process.exit(1);
       }
       break;
@@ -324,7 +379,19 @@ async function main(): Promise<void> {
     case "export": {
       const exportService = new ExportService();
       try {
+        logger.info("Executing export command", {
+          operation: "cli.export",
+          outputPath: options.outputPath,
+        });
         const result = await exportService.exportCVEs(options);
+
+        logger.info("Export command completed successfully", {
+          operation: "cli.export",
+        }, {
+          totalRecords: result.metadata.totalRecords,
+          exportDate: result.metadata.exportDate,
+          outputPath: options.outputPath,
+        });
 
         if (options.outputPath) {
           console.log("\n============================================================");
@@ -338,7 +405,11 @@ async function main(): Promise<void> {
 
         process.exit(0);
       } catch (error) {
-        console.error("❌ Export failed:", error);
+        logger.error(
+          "Export command failed",
+          error,
+          { operation: "cli.export" }
+        );
         process.exit(1);
       }
       break;
@@ -353,7 +424,11 @@ async function main(): Promise<void> {
 
 // Run CLI
 main().catch((error) => {
-  console.error("Fatal error:", error);
+  logger.error(
+    "Fatal CLI error",
+    error,
+    { operation: "cli.main" }
+  );
   process.exit(1);
 });
 

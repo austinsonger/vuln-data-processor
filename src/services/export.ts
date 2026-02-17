@@ -81,8 +81,8 @@ export class ExportService {
       query = query.where(and(...whereConditions)) as any;
     }
 
-    // Order by published date (newest first)
-    query = query.orderBy(desc(knownExploitedVulnerabilities.cvePublishedDate)) as any;
+    // Order by date added (newest first)
+    query = query.orderBy(desc(knownExploitedVulnerabilities.dateAdded)) as any;
 
     if (filters.limit) {
       query = query.limit(filters.limit) as any;
@@ -168,44 +168,22 @@ export class ExportService {
   private buildWhereConditions(filters: ExportFilters): any[] {
     const conditions: any[] = [];
 
-    if (filters.kevOnly) {
-      conditions.push(eq(knownExploitedVulnerabilities.isCisaKev, true));
-    }
-
-    if (filters.ransomwareOnly) {
-      conditions.push(eq(knownExploitedVulnerabilities.kevKnownRansomware, true));
-    }
-
-    if (filters.epssMinScore !== undefined) {
-      conditions.push(
-        gte(
-          sql`${knownExploitedVulnerabilities.epssScore}::numeric`,
-          filters.epssMinScore
-        )
-      );
-    }
-
-    if (filters.epssMaxScore !== undefined) {
-      conditions.push(
-        lte(
-          sql`${knownExploitedVulnerabilities.epssScore}::numeric`,
-          filters.epssMaxScore
-        )
-      );
-    }
+    // Note: isCisaKev, kevKnownRansomware, epssScore, and cvePublishedDate columns
+    // are not in the current database schema. These filters are disabled.
+    // TODO: Add these columns to database schema and re-enable filters
 
     if (filters.vendor) {
       conditions.push(eq(knownExploitedVulnerabilities.vendorProject, filters.vendor));
     }
 
     if (filters.publishedAfter) {
-      const afterDate = new Date(filters.publishedAfter);
-      conditions.push(gte(knownExploitedVulnerabilities.cvePublishedDate, afterDate));
+      const afterDate = new Date(filters.publishedAfter).toISOString().split('T')[0];
+      conditions.push(gte(knownExploitedVulnerabilities.dateAdded, afterDate));
     }
 
     if (filters.publishedBefore) {
-      const beforeDate = new Date(filters.publishedBefore);
-      conditions.push(lte(knownExploitedVulnerabilities.cvePublishedDate, beforeDate));
+      const beforeDate = new Date(filters.publishedBefore).toISOString().split('T')[0];
+      conditions.push(lte(knownExploitedVulnerabilities.dateAdded, beforeDate));
     }
 
     return conditions;

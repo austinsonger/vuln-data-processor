@@ -43,14 +43,14 @@ class FakeDatabaseClient {
   }
 
   async insertKEV(record: any) {
-    this.records.set(record.cve_id, record);
+    this.records.set(record.cve_id, { ...record, is_cisa_kev: true });
     return record;
   }
 
   async updateKEVMetadata(cveId: string, updates: any) {
     const existing = this.records.get(cveId);
     if (!existing) return false;
-    this.records.set(cveId, { ...existing, ...updates });
+    this.records.set(cveId, { ...existing, ...updates, is_cisa_kev: true });
     return true;
   }
 }

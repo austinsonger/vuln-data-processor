@@ -9,6 +9,9 @@ This guide covers deploying the vulnerability data processor to serverless platf
 3. [Cloudflare Workers](#cloudflare-workers)
 4. [Environment Variables](#environment-variables)
 5. [Testing](#testing)
+6. [Verification](#verification)
+7. [Monitoring & Logs](#monitoring--logs)
+8. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -123,7 +126,7 @@ npm run build
 # Deploy main function
 gcloud functions deploy vuln-data-processor \
   --gen2 \
-  --runtime=nodejs20 \
+  --runtime=nodejs22 \
   --region=us-central1 \
   --source=. \
   --entry-point=processVulnData \
@@ -135,9 +138,9 @@ gcloud functions deploy vuln-data-processor \
   --set-secrets=DATABASE_URL=DATABASE_URL:latest,NVD_API_KEY=NVD_API_KEY:latest
 
 # Deploy scheduled KEV sync
-gcloud functions deploy daily-kev-sync \
+gcloud functions deploy vuln-data-processor-daily-kev-sync \
   --gen2 \
-  --runtime=nodejs20 \
+  --runtime=nodejs22 \
   --region=us-central1 \
   --source=. \
   --entry-point=dailyKEVSync \
@@ -174,6 +177,11 @@ curl -X POST $FUNCTION_URL \
 curl -X POST $FUNCTION_URL \
   -H "Content-Type: application/json" \
   -d '{"task": "kev-sync"}'
+
+# Health check
+curl -X POST $FUNCTION_URL \
+  -H "Content-Type: application/json" \
+  -d '{"task": "health-check"}'
 ```
 
 ---
@@ -193,34 +201,24 @@ curl -X POST $FUNCTION_URL \
 
 ```bash
 npm install -g wrangler
-
-# Login to Cloudflare
 wrangler login
 ```
 
 #### 2. Create R2 Buckets
 
 ```bash
-# Create development bucket
 wrangler r2 bucket create vuln-exports-dev
-
-# Create production bucket
 wrangler r2 bucket create vuln-exports-prod
 ```
 
 #### 3. Set Secrets
 
 ```bash
-# Set DATABASE_URL (use HTTP-based connection string)
 wrangler secret put DATABASE_URL
-
-# Set NVD_API_KEY (optional)
 wrangler secret put NVD_API_KEY
 ```
 
 #### 4. Update wrangler.toml
-
-Edit `wrangler.toml` and add your account ID:
 
 ```toml
 account_id = "your-account-id-here"
@@ -229,24 +227,9 @@ account_id = "your-account-id-here"
 ### Deployment
 
 ```bash
-# Deploy to production
 npm run deploy:workers
-
 # Or manually
 wrangler deploy
-
-# Deploy to development
-wrangler deploy --env dev
-```
-
-### Usage
-
-```bash
-# Export CVEs
-curl https://vuln-data-processor-prod.your-subdomain.workers.dev/api/export?kev=true&limit=1000
-
-# Health check
-curl https://vuln-data-processor-prod.your-subdomain.workers.dev/api/health
 ```
 
 ---
@@ -261,12 +244,10 @@ Create `.env` file:
 DATABASE_URL=postgresql://user:password@localhost:5432/kev_catalog
 NVD_API_KEY=your-api-key
 STORAGE_PROVIDER=local  # or 'gcs' or 'r2'
-GCS_BUCKET=vuln-data-exports  # if using GCS
+GCS_BUCKET=vuln-data-exports
 ```
 
 ### Google Cloud Functions
-
-Set via `--set-env-vars` flag or in `cloudbuild.yaml`:
 
 - `STORAGE_PROVIDER=gcs`
 - `NODE_ENV=production`
@@ -282,9 +263,6 @@ Set via `wrangler secret put`:
 - `DATABASE_URL` (HTTP-based connection)
 - `NVD_API_KEY`
 
-Environment variables in `wrangler.toml`:
-- `ENVIRONMENT=production`
-
 ---
 
 ## Testing
@@ -292,20 +270,17 @@ Environment variables in `wrangler.toml`:
 ### Local Testing
 
 ```bash
-# Test with Bun (existing CLI)
+# Test with Bun
 bun run src/cli.ts export -o test.json --limit 10
 
-# Test with Node.js (serverless runtime)
+# Test with Node.js
 npm run dev:node -- export -o test.json --limit 10
 ```
 
 ### GCF Local Testing
 
 ```bash
-# Install Functions Framework
 npm install -g @google-cloud/functions-framework
-
-# Start local server
 npm run gcf:local
 
 # Test in another terminal
@@ -317,12 +292,42 @@ curl -X POST http://localhost:8080 \
 ### Cloudflare Workers Local Testing
 
 ```bash
-# Start dev server
 npm run workers:dev
-
-# Test in browser or with curl
 curl http://localhost:8787/api/health
 ```
+
+---
+
+## Verification
+
+### Health Check Endpoint
+
+```bash
+curl -X POST https://us-central1-mythic-cocoa-487608-a0.cloudfunctions.net/vuln-data-processor \
+  -H "Content-Type: application/json" \
+  -d '{"task":"health-check"}'
+```
+
+Expected response:
+```json
+{
+  "success": true,
+  "message": "Health check passed",
+  "checks": {"database": true},
+  "stats": {
+    "totalCves": 130405,
+    "latestCve": {"cveId": "CVE-2025-54236"}
+  }
+}
+```
+
+### Verify Functions Deployed
+
+```bash
+gcloud functions list --region=us-central1 --project=mythic-cocoa-487608-a0
+```
+
+Both functions should show status: ACTIVE
 
 ---
 
@@ -332,36 +337,23 @@ curl http://localhost:8787/api/health
 
 ```bash
 # View logs
-gcloud functions logs read vuln-data-processor --gen2 --region=us-central1
+gcloud functions logs read vuln-data-processor \
+  --region=us-central1 \
+  --project=mythic-cocoa-487608-a0 \
+  --limit=50
 
-# View metrics
-gcloud functions describe vuln-data-processor --gen2 --region=us-central1
+# View Pub/Sub function logs
+gcloud functions logs read vuln-data-processor-daily-kev-sync \
+  --region=us-central1 \
+  --project=mythic-cocoa-487608-a0 \
+  --limit=50
 ```
 
 ### Cloudflare Workers
 
 ```bash
-# View logs
 wrangler tail
-
-# View analytics in Cloudflare dashboard
 ```
-
----
-
-## Cost Estimates
-
-### Google Cloud Functions (2nd Gen)
-
-- **Free tier**: 2M invocations/month, 400K GB-seconds
-- **Pricing**: ~$0.80/month for typical usage
-- **Storage**: GCS ~$0.02/GB/month
-
-### Cloudflare Workers
-
-- **Free tier**: 100K requests/day
-- **Paid**: $5/month for 10M requests
-- **R2 Storage**: $0.015/GB/month
 
 ---
 
@@ -369,19 +361,26 @@ wrangler tail
 
 ### Database Connection Issues
 
-- Ensure DATABASE_URL is correct and accessible from the platform
+- Ensure DATABASE_URL is correct and accessible
 - For GCF: Use Cloud SQL Proxy or allow external connections
 - For Workers: Use HTTP-based database (Neon, Supabase)
 
 ### Timeout Issues
 
 - GCF: Increase timeout with `--timeout` flag (max 60 min for 2nd gen)
-- Workers: Break long operations into smaller chunks or use Durable Objects
+- Workers: Break long operations into smaller chunks
 
 ### Memory Issues
 
 - GCF: Increase memory with `--memory` flag (up to 32GB)
 - Workers: Optimize data processing, use streaming
+
+### Cloud SQL Proxy Initialization
+
+If you see EACCES errors:
+- Retry logic with exponential backoff is implemented
+- Connection will retry up to 3 times (1s, 2s, 4s delays)
+- Check Cloud SQL Proxy is running: `gcloud sql connect gondor`
 
 ---
 

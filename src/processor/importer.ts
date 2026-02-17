@@ -7,6 +7,7 @@
 import { NVDClient } from "../clients/nvd-client";
 import { DatabaseClient } from "../database/client";
 import { transformBatch } from "../transformers/nvd-to-kev";
+import { logger } from "../utils/logger";
 import { env } from "../config/env";
 import type { FetchOptions } from "../clients/nvd-client";
 
@@ -52,14 +53,29 @@ export class CVEImporter {
       errors: [],
     };
 
-    console.log("🚀 Starting CVE import from NVD...");
-    console.log(`📋 Options:`, options);
+    logger.startOperation("CVEImporter.import", {
+      dryRun: options.dryRun,
+      cveId: options.cveId,
+      pubStartDate: options.pubStartDate,
+      pubEndDate: options.pubEndDate,
+      lastModStartDate: options.lastModStartDate,
+      lastModEndDate: options.lastModEndDate,
+      batchSize: options.batchSize,
+    });
 
     // Test database connection
     if (!options.dryRun) {
+      logger.info("Testing database connection before import", {
+        operation: "CVEImporter.import",
+      });
+
       const connected = await this.dbClient.testConnection();
       if (!connected) {
-        throw new Error("Failed to connect to database");
+        const error = new Error("Failed to connect to database");
+        logger.error("Database connection test failed", error, {
+          operation: "CVEImporter.import",
+        });
+        throw error;
       }
     }
 
@@ -78,14 +94,28 @@ export class CVEImporter {
       for await (const cveBatch of this.nvdClient.fetchAllCVEs(fetchOptions)) {
         stats.totalFetched += cveBatch.length;
 
-        console.log(`🔄 Transforming ${cveBatch.length} CVEs...`);
+        logger.debug("Transforming CVE batch", {
+          operation: "CVEImporter.import",
+          batchSize: cveBatch.length,
+          totalFetched: stats.totalFetched,
+        });
+
         const kevRecords = transformBatch(cveBatch);
 
         if (options.dryRun) {
-          console.log(`🔍 [DRY RUN] Would insert/update ${kevRecords.length} records`);
-          console.log(`   Sample CVE IDs:`, kevRecords.slice(0, 5).map((r) => r.cve_id));
+          logger.info("DRY RUN: Would import records", {
+            operation: "CVEImporter.import",
+            dryRun: true,
+          }, {
+            recordCount: kevRecords.length,
+            sampleCveIds: kevRecords.slice(0, 5).map((r) => r.cve_id),
+          });
         } else {
-          console.log(`💾 Importing ${kevRecords.length} records to database...`);
+          logger.info("Importing records to database", {
+            operation: "CVEImporter.import",
+            recordCount: kevRecords.length,
+          });
+
           const result = await this.dbClient.batchUpsertKEVs(
             kevRecords,
             options.batchSize || env.BATCH_SIZE
@@ -95,21 +125,64 @@ export class CVEImporter {
           stats.totalUpdated += result.updated;
           stats.totalFailed += result.failed;
           stats.errors.push(...result.errors);
+
+          logger.debug("Batch import completed", {
+            operation: "CVEImporter.import",
+          }, {
+            inserted: result.inserted,
+            updated: result.updated,
+            failed: result.failed,
+          });
         }
       }
 
       stats.duration = Date.now() - startTime;
+
+      // Log summary
+      logger.endOperation("CVEImporter.import", stats.duration, {
+        totalFetched: stats.totalFetched,
+        totalInserted: stats.totalInserted,
+        totalUpdated: stats.totalUpdated,
+        totalFailed: stats.totalFailed,
+        errorCount: stats.errors.length,
+        dryRun: options.dryRun,
+      });
 
       // Print summary
       this.printSummary(stats, options.dryRun || false);
 
       return stats;
     } catch (error) {
-      console.error("❌ Import failed:", error);
+      const duration = Date.now() - startTime;
+      logger.error(
+        "CVE import failed",
+        error,
+        {
+          operation: "CVEImporter.import",
+          dryRun: options.dryRun,
+        },
+        {
+          duration,
+          totalFetched: stats.totalFetched,
+          totalInserted: stats.totalInserted,
+          totalUpdated: stats.totalUpdated,
+          totalFailed: stats.totalFailed,
+        }
+      );
       throw error;
     } finally {
       if (!options.dryRun) {
-        await this.dbClient.close();
+        try {
+          await this.dbClient.close();
+        } catch (error) {
+          logger.warn(
+            "Error closing database connection",
+            {
+              operation: "CVEImporter.import",
+            },
+            { error: error instanceof Error ? error.message : String(error) }
+          );
+        }
       }
     }
   }
