@@ -3,10 +3,12 @@
  * Synchronizes CVEs with the CISA Known Exploited Vulnerabilities catalog
  */
 
-import { eq } from "drizzle-orm";
 import { DatabaseClient } from "../database/client";
-import { knownExploitedVulnerabilities } from "../database/schema";
 import { KEVClient, type KEVCatalog, type KEVVulnerability } from "../clients/kev-client";
+import { NVDClient } from "../clients/nvd-client";
+import { transformNvdToKev } from "../transformers/nvd-to-kev";
+import { env } from "../config/env";
+import type { NVDApiResponse } from "../types/nvd";
 
 export interface KEVSyncOptions {
   dryRun?: boolean;
@@ -23,13 +25,47 @@ export interface KEVSyncResult {
   errors: Array<{ cveId: string; error: string }>;
 }
 
-export class KEVSyncService {
-  private kevClient: KEVClient;
-  private dbClient: DatabaseClient;
+export interface KEVSyncDependencies {
+  kevClient?: {
+    downloadCatalog: (options?: { onProgress?: (current: number, total: number) => void }) => Promise<KEVCatalog>;
+  };
+  nvdClient?: {
+    fetchCVEs: (options: { cveId?: string }) => Promise<NVDApiResponse>;
+  };
+  dbClient?: {
+    testConnection: () => Promise<boolean>;
+    getKEVByCveId: (cveId: string) => Promise<unknown | null>;
+    insertKEV: (record: ReturnType<typeof transformNvdToKev> & Record<string, unknown>) => Promise<unknown>;
+    updateKEVMetadata: (
+      cveId: string,
+      updates: {
+        is_cisa_kev?: boolean | null;
+        kev_date_added?: Date | null;
+        kev_due_date?: Date | null;
+        kev_required_action?: string | null;
+        kev_vulnerability_name?: string | null;
+        kev_known_ransomware?: boolean | null;
+        kev_notes?: string | null;
+        kev_updated_at?: Date | null;
+      }
+    ) => Promise<boolean>;
+  };
+  maxMissingCveFetches?: number;
+}
 
-  constructor() {
-    this.kevClient = new KEVClient();
-    this.dbClient = new DatabaseClient();
+export class KEVSyncService {
+  private kevClient: NonNullable<KEVSyncDependencies["kevClient"]>;
+  private dbClient: NonNullable<KEVSyncDependencies["dbClient"]>;
+  private nvdClient: NonNullable<KEVSyncDependencies["nvdClient"]>;
+  private missingFetches = 0;
+  private maxMissingCveFetches: number;
+
+  constructor(deps: KEVSyncDependencies = {}) {
+    this.kevClient = deps.kevClient ?? new KEVClient();
+    this.nvdClient = deps.nvdClient ?? new NVDClient();
+    this.dbClient = deps.dbClient ?? new DatabaseClient();
+    this.maxMissingCveFetches =
+      deps.maxMissingCveFetches ?? env.MAX_MISSING_CVE_FETCHES;
   }
 
   /**
@@ -62,8 +98,11 @@ export class KEVSyncService {
       result.catalogDate = catalog.dateReleased;
       result.totalKevRecords = catalog.count;
 
-      // Test database connection
-      await this.dbClient.testConnection();
+      // Test database connection and fail fast if unavailable.
+      const dbConnected = await this.dbClient.testConnection();
+      if (!dbConnected) {
+        throw new Error("Database connection failed");
+      }
       console.log("✅ Database connection successful\n");
 
       console.log("🔍 Matching KEV records with CVEs in database...");
@@ -105,37 +144,55 @@ export class KEVSyncService {
     kevVuln: KEVVulnerability,
     dryRun: boolean
   ): Promise<{ matched: boolean; updated: boolean }> {
-    // Check if CVE exists in database
-    const existing = await this.dbClient.db
-      .select({ cveId: knownExploitedVulnerabilities.cveId })
-      .from(knownExploitedVulnerabilities)
-      .where(eq(knownExploitedVulnerabilities.cveId, kevVuln.cveID))
-      .limit(1);
+    const existing = await this.dbClient.getKEVByCveId(kevVuln.cveID);
+    const kevUpdates = this.buildKevUpdates(kevVuln);
 
-    if (existing.length === 0) {
-      return { matched: false, updated: false };
+    if (!existing) {
+      if (this.missingFetches >= this.maxMissingCveFetches) {
+        throw new Error(
+          `Missing CVE fetch limit reached (${this.maxMissingCveFetches})`
+        );
+      }
+
+      this.missingFetches += 1;
+      const nvdResponse = await this.nvdClient.fetchCVEs({ cveId: kevVuln.cveID });
+      const nvdCve = nvdResponse.vulnerabilities?.[0]?.cve;
+
+      if (!nvdCve) {
+        throw new Error(`CVE ${kevVuln.cveID} not found in NVD`);
+      }
+
+      if (dryRun) {
+        return { matched: true, updated: false };
+      }
+
+      const record = transformNvdToKev(nvdCve);
+      await this.dbClient.insertKEV({
+        ...record,
+        ...kevUpdates,
+      });
+
+      return { matched: true, updated: true };
     }
 
     if (dryRun) {
       return { matched: true, updated: false };
     }
 
-    // Update CVE with KEV data
-    await this.dbClient.db
-      .update(knownExploitedVulnerabilities)
-      .set({
-        isCisaKev: true,
-        kevDateAdded: kevVuln.dateAdded,
-        kevDueDate: kevVuln.dueDate,
-        kevRequiredAction: kevVuln.requiredAction,
-        kevVulnerabilityName: kevVuln.vulnerabilityName,
-        kevKnownRansomware: kevVuln.knownRansomwareCampaignUse === "Known",
-        kevNotes: kevVuln.notes,
-        kevUpdatedAt: new Date(),
-      })
-      .where(eq(knownExploitedVulnerabilities.cveId, kevVuln.cveID));
-
+    await this.dbClient.updateKEVMetadata(kevVuln.cveID, kevUpdates);
     return { matched: true, updated: true };
   }
-}
 
+  private buildKevUpdates(kevVuln: KEVVulnerability) {
+    return {
+      is_cisa_kev: true,
+      kev_date_added: new Date(kevVuln.dateAdded),
+      kev_due_date: new Date(kevVuln.dueDate),
+      kev_required_action: kevVuln.requiredAction,
+      kev_vulnerability_name: kevVuln.vulnerabilityName,
+      kev_known_ransomware: kevVuln.knownRansomwareCampaignUse === "Known",
+      kev_notes: kevVuln.notes ?? null,
+      kev_updated_at: new Date(),
+    };
+  }
+}

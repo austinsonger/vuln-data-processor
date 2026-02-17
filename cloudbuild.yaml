@@ -2,22 +2,38 @@
 # CI/CD pipeline for deploying to Google Cloud Functions
 
 steps:
+  # Step 0: Enable required APIs
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        gcloud services enable eventarc.googleapis.com --quiet || true
+        gcloud services enable pubsub.googleapis.com --quiet || true
+        gcloud services enable cloudscheduler.googleapis.com --quiet || true
+        echo "APIs enabled successfully"
+
   # Step 1: Install dependencies
-  - name: 'node:20'
+  - name: 'node:22'
     entrypoint: npm
     args: ['install']
 
   # Step 2: Run type checking
-  - name: 'node:20'
+  - name: 'node:22'
     entrypoint: npm
     args: ['run', 'type-check']
 
   # Step 3: Build the project
-  - name: 'node:20'
+  - name: 'node:22'
     entrypoint: npm
     args: ['run', 'build']
 
-  # Step 4: Deploy main HTTP function
+  # Step 4: Install production dependencies in dist
+  - name: 'node:22'
+    entrypoint: npm
+    args: ['install', '--production', '--prefix', 'dist']
+
+  # Step 5: Deploy main HTTP function
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -25,9 +41,9 @@ steps:
       - deploy
       - vuln-data-processor
       - --gen2
-      - --runtime=nodejs20
+      - --runtime=nodejs22
       - --region=us-central1
-      - --source=.
+      - --source=dist
       - --entry-point=processVulnData
       - --trigger-http
       - --allow-unauthenticated
@@ -37,24 +53,16 @@ steps:
       - --set-env-vars=STORAGE_PROVIDER=gcs,NODE_ENV=production
       - --set-secrets=DATABASE_URL=DATABASE_URL:latest,NVD_API_KEY=NVD_API_KEY:latest
 
-  # Step 5: Deploy scheduled KEV sync function
+  # Step 5b: Configure Cloud SQL connection for HTTP function
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
-      - functions
-      - deploy
-      - daily-kev-sync
-      - --gen2
-      - --runtime=nodejs20
+      - run
+      - services
+      - update
+      - vuln-data-processor
       - --region=us-central1
-      - --source=.
-      - --entry-point=dailyKEVSync
-      - --trigger-topic=daily-kev-sync
-      - --memory=1GB
-      - --timeout=300s
-      - --max-instances=1
-      - --set-env-vars=STORAGE_PROVIDER=gcs,NODE_ENV=production
-      - --set-secrets=DATABASE_URL=DATABASE_URL:latest
+      - --set-cloudsql-instances=mythic-cocoa-487608-a0:us-central1:gondor
 
   # Step 6: Create Pub/Sub topic (if it doesn't exist)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -62,9 +70,41 @@ steps:
     args:
       - '-c'
       - |
-        gcloud pubsub topics create daily-kev-sync || echo "Topic already exists"
+        gcloud pubsub topics create daily-kev-sync --quiet 2>/dev/null || true
+        echo "✓ Pub/Sub topic ready (created or already exists)"
 
-  # Step 7: Create Cloud Scheduler job (if it doesn't exist)
+  # Step 7: Deploy scheduled KEV sync function
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - functions
+      - deploy
+      - vuln-data-processor-daily-kev-sync
+      - --gen2
+      - --runtime=nodejs22
+      - --region=us-central1
+      - --source=dist
+      - --entry-point=dailyKEVSync
+      - --trigger-topic=daily-kev-sync
+      - --service-account=710590418278-compute@developer.gserviceaccount.com
+      - --memory=1GB
+      - --timeout=300s
+      - --max-instances=1
+      - --set-env-vars=STORAGE_PROVIDER=gcs,NODE_ENV=production
+      - --set-secrets=DATABASE_URL=DATABASE_URL:latest,NVD_API_KEY=NVD_API_KEY:latest
+
+  # Step 7b: Configure Cloud SQL connection for Pub/Sub function
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - run
+      - services
+      - update
+      - vuln-data-processor-daily-kev-sync
+      - --region=us-central1
+      - --set-cloudsql-instances=mythic-cocoa-487608-a0:us-central1:gondor
+
+  # Step 8: Create Cloud Scheduler job (if it doesn't exist)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
@@ -75,7 +115,8 @@ steps:
           --topic=daily-kev-sync \
           --message-body='{"trigger":"scheduled"}' \
           --time-zone="America/New_York" \
-          --location=us-central1 || echo "Scheduler job already exists"
+          --location=us-central1 --quiet 2>/dev/null || true
+        echo "✓ Cloud Scheduler job ready (created or already exists)"
 
 # Build timeout (20 minutes)
 timeout: 1200s
@@ -84,10 +125,3 @@ timeout: 1200s
 options:
   logging: CLOUD_LOGGING_ONLY
   machineType: 'N1_HIGHCPU_8'
-
-# Substitutions (can be overridden)
-substitutions:
-  _REGION: us-central1
-  _MEMORY: 2GB
-  _TIMEOUT: 540s
-

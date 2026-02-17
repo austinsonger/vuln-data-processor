@@ -47,6 +47,53 @@ function extractCvssV4(cve: NVDCveItem): { score: number | null; severity: strin
 }
 
 /**
+ * Extract CVSS v3.1 metrics (most common)
+ */
+function extractCvssV31(cve: NVDCveItem): {
+  score: number | null;
+  severity: string | null;
+  vectorString: string | null;
+  attackVector: string | null;
+  exploitabilityScore: number | null;
+} {
+  // Try v3.1 first, then fall back to v3.0
+  const cvssV31Metric = cve.metrics?.cvssMetricV31?.[0];
+  const cvssV30Metric = cve.metrics?.cvssMetricV30?.[0];
+  const metric = cvssV31Metric || cvssV30Metric;
+
+  if (!metric?.cvssData) {
+    return {
+      score: null,
+      severity: null,
+      vectorString: null,
+      attackVector: null,
+      exploitabilityScore: null,
+    };
+  }
+
+  return {
+    score: metric.cvssData.baseScore,
+    severity: metric.cvssData.baseSeverity,
+    vectorString: metric.cvssData.vectorString || null,
+    attackVector: metric.cvssData.attackVector || null,
+    exploitabilityScore: metric.exploitabilityScore || null,
+  };
+}
+
+/**
+ * Extract CVSS v2.0 metrics (legacy CVEs)
+ */
+function extractCvssV2(cve: NVDCveItem): { score: number | null; severity: string | null } {
+  const cvssV2 = cve.metrics?.cvssMetricV2?.[0]?.cvssData;
+  if (!cvssV2) return { score: null, severity: null };
+
+  return {
+    score: cvssV2.baseScore,
+    severity: cvssV2.severity || null,
+  };
+}
+
+/**
  * Extract vendor and product from CPE data
  */
 function extractVendorProduct(cve: NVDCveItem): { vendor: string; product: string } {
@@ -86,7 +133,17 @@ export function transformNvdToKev(cve: NVDCveItem): KEVInsertRecord {
   const description = getEnglishDescription(cve.descriptions);
   const { vendor, product } = extractVendorProduct(cve);
   const cweId = extractCweId(cve);
+
+  // Extract CVSS scores (v4, v3.1, v2)
   const { score: cvssV4Score, severity: cvssV4Severity } = extractCvssV4(cve);
+  const {
+    score: cvssV31Score,
+    severity: cvssV31Severity,
+    vectorString: cvssV31VectorString,
+    attackVector: cvssV31AttackVector,
+    exploitabilityScore: cvssV31ExploitabilityScore,
+  } = extractCvssV31(cve);
+  const { score: cvssV2Score, severity: cvssV2Severity } = extractCvssV2(cve);
 
   // Parse dates
   const publishedDate = new Date(cve.published);
@@ -114,6 +171,13 @@ export function transformNvdToKev(cve: NVDCveItem): KEVInsertRecord {
     cwe_id: cweId,
     cvss_v4_base_score: cvssV4Score,
     cvss_v4_base_severity: cvssV4Severity,
+    cvss_v31_base_score: cvssV31Score,
+    cvss_v31_base_severity: cvssV31Severity,
+    cvss_v31_vector_string: cvssV31VectorString,
+    cvss_v31_attack_vector: cvssV31AttackVector,
+    cvss_v31_exploitability_score: cvssV31ExploitabilityScore,
+    cvss_v2_base_score: cvssV2Score,
+    cvss_v2_base_severity: cvssV2Severity,
     cve_state: cve.vulnStatus || null,
     cve_assigner_org_id: cve.sourceIdentifier || null,
     cve_assigner_short_name: cve.sourceIdentifier?.split("@")[0] || null,

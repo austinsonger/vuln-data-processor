@@ -129,11 +129,14 @@ export class EPSSClient {
       throw new Error("Failed to parse EPSS metadata from header");
     }
 
-    console.log(`✅ Downloaded ${records.length.toLocaleString()} EPSS scores`);
-    console.log(`📊 Model version: ${metadata.modelVersion}`);
-    console.log(`📅 Score date: ${metadata.scoreDate}`);
+    // TypeScript type assertion after null check
+    const validMetadata: EPSSMetadata = metadata;
 
-    return { metadata, records };
+    console.log(`✅ Downloaded ${records.length.toLocaleString()} EPSS scores`);
+    console.log(`📊 Model version: ${validMetadata.modelVersion}`);
+    console.log(`📅 Score date: ${validMetadata.scoreDate}`);
+
+    return { metadata: validMetadata, records };
   }
 
   /**

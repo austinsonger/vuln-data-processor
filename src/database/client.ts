@@ -16,11 +16,16 @@ export class DatabaseClient {
   public db: ReturnType<typeof drizzle>;
 
   constructor(connectionString?: string) {
-    this.client = postgres(connectionString || env.DATABASE_URL, {
+    const config = buildDatabaseConfig(connectionString || env.DATABASE_URL);
+    const options = {
       max: 10,
       idle_timeout: 20,
       connect_timeout: 10,
-    });
+    };
+    this.client =
+      typeof config === "string"
+        ? postgres(config, options)
+        : postgres({ ...config, ...options });
     this.db = drizzle(this.client);
   }
 
@@ -147,6 +152,39 @@ export class DatabaseClient {
       .limit(1);
 
     return record ? (this.mapFromSchema(record) as KEVRecord) : null;
+  }
+
+  /**
+   * Update KEV-specific metadata for an existing CVE
+   */
+  async updateKEVMetadata(
+    cveId: string,
+    updates: {
+      is_cisa_kev?: boolean | null;
+      kev_date_added?: Date | null;
+      kev_due_date?: Date | null;
+      kev_required_action?: string | null;
+      kev_vulnerability_name?: string | null;
+      kev_known_ransomware?: boolean | null;
+      kev_notes?: string | null;
+      kev_updated_at?: Date | null;
+    }
+  ): Promise<boolean> {
+    await this.db
+      .update(knownExploitedVulnerabilities)
+      .set({
+        isCisaKev: updates.is_cisa_kev ?? true,
+        kevDateAdded: this.formatDate(updates.kev_date_added),
+        kevDueDate: this.formatDate(updates.kev_due_date),
+        kevRequiredAction: updates.kev_required_action ?? null,
+        kevVulnerabilityName: updates.kev_vulnerability_name ?? null,
+        kevKnownRansomware: updates.kev_known_ransomware ?? null,
+        kevNotes: updates.kev_notes ?? null,
+        kevUpdatedAt: updates.kev_updated_at ?? new Date(),
+      })
+      .where(eq(knownExploitedVulnerabilities.cveId, cveId));
+
+    return true;
   }
 
   /**
@@ -286,3 +324,22 @@ export class DatabaseClient {
   }
 }
 
+export function buildDatabaseConfig(
+  url: string
+): string | { host: string; database: string; user: string; password?: string } {
+  if (!url) return url;
+  if (!url.includes("host=/cloudsql/")) return url;
+
+  const normalized = url.replace("@/", "@localhost/");
+  const parsed = new URL(normalized);
+  const host = parsed.searchParams.get("host");
+
+  if (!host) return url;
+
+  return {
+    host,
+    database: parsed.pathname.replace("/", ""),
+    user: decodeURIComponent(parsed.username),
+    password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+  };
+}

@@ -46,8 +46,21 @@ export const knownExploitedVulnerabilities = pgTable("known_exploited_vulnerabil
 
   // Weakness and scoring
   cweId: text("cwe_id"),
+
+  // CVSS v4.0 scoring
   cvssV4BaseScore: numeric("cvss_v4_base_score"),
   cvssV4BaseSeverity: text("cvss_v4_base_severity"),
+
+  // CVSS v3.1 scoring (most common)
+  cvssV31BaseScore: numeric("cvss_v31_base_score"),
+  cvssV31BaseSeverity: text("cvss_v31_base_severity"),
+  cvssV31VectorString: text("cvss_v31_vector_string"),
+  cvssV31AttackVector: text("cvss_v31_attack_vector"),
+  cvssV31ExploitabilityScore: numeric("cvss_v31_exploitability_score"),
+
+  // CVSS v2.0 scoring (legacy CVEs)
+  cvssV2BaseScore: numeric("cvss_v2_base_score"),
+  cvssV2BaseSeverity: text("cvss_v2_base_severity"),
 
   // EPSS (Exploit Prediction Scoring System) fields
   epssScore: numeric("epss_score", { precision: 10, scale: 5 }),

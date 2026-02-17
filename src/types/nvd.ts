@@ -22,6 +22,18 @@ export const cvssV3Schema = z.object({
   vectorString: z.string(),
   baseScore: z.number(),
   baseSeverity: z.string(),
+  attackVector: z.string().optional(),
+  exploitabilityScore: z.number().optional(),
+});
+
+/**
+ * CVSS v2.0 Metrics
+ */
+export const cvssV2Schema = z.object({
+  version: z.string(),
+  vectorString: z.string().optional(),
+  baseScore: z.number(),
+  severity: z.string().optional(),
 });
 
 /**
@@ -93,7 +105,15 @@ export const nvdCveItemSchema = z.object({
   descriptions: z.array(descriptionSchema),
   metrics: z
     .object({
-      cvssMetricV31: z.array(z.object({ cvssData: cvssV3Schema })).optional(),
+      cvssMetricV31: z.array(z.object({
+        cvssData: cvssV3Schema,
+        exploitabilityScore: z.number().optional(),
+      })).optional(),
+      cvssMetricV30: z.array(z.object({
+        cvssData: cvssV3Schema,
+        exploitabilityScore: z.number().optional(),
+      })).optional(),
+      cvssMetricV2: z.array(z.object({ cvssData: cvssV2Schema })).optional(),
       cvssMetricV40: z.array(z.object({ cvssData: cvssV4Schema })).optional(),
     })
     .optional(),
@@ -129,6 +149,7 @@ export const nvdApiResponseSchema = z.object({
 export type CVEId = z.infer<typeof cveIdSchema>;
 export type NVDCveItem = z.infer<typeof nvdCveItemSchema>;
 export type NVDApiResponse = z.infer<typeof nvdApiResponseSchema>;
+export type CVSSv2 = z.infer<typeof cvssV2Schema>;
 export type CVSSv3 = z.infer<typeof cvssV3Schema>;
 export type CVSSv4 = z.infer<typeof cvssV4Schema>;
 export type Reference = z.infer<typeof referenceSchema>;

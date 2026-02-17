@@ -29,6 +29,13 @@ export interface KEVInsertRecord {
   cwe_id?: string | null;
   cvss_v4_base_score?: number | null;
   cvss_v4_base_severity?: string | null;
+  cvss_v31_base_score?: number | null;
+  cvss_v31_base_severity?: string | null;
+  cvss_v31_vector_string?: string | null;
+  cvss_v31_attack_vector?: string | null;
+  cvss_v31_exploitability_score?: number | null;
+  cvss_v2_base_score?: number | null;
+  cvss_v2_base_severity?: string | null;
   epss_score?: number | null;
   epss_percentile?: number | null;
   epss_updated_at?: Date | null;

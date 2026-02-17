@@ -199,11 +199,13 @@ export class ExportService {
     }
 
     if (filters.publishedAfter) {
-      conditions.push(gte(knownExploitedVulnerabilities.cvePublishedDate, filters.publishedAfter));
+      const afterDate = new Date(filters.publishedAfter);
+      conditions.push(gte(knownExploitedVulnerabilities.cvePublishedDate, afterDate));
     }
 
     if (filters.publishedBefore) {
-      conditions.push(lte(knownExploitedVulnerabilities.cvePublishedDate, filters.publishedBefore));
+      const beforeDate = new Date(filters.publishedBefore);
+      conditions.push(lte(knownExploitedVulnerabilities.cvePublishedDate, beforeDate));
     }
 
     return conditions;

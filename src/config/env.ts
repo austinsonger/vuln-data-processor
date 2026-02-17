@@ -8,7 +8,14 @@ import { z } from "zod";
 
 const envSchema = z.object({
   // Database configuration
-  DATABASE_URL: z.string().url().describe("PostgreSQL connection string"),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (val) => val.startsWith("postgres://") || val.startsWith("postgresql://"),
+      { message: "Must be a valid PostgreSQL connection string" }
+    )
+    .describe("PostgreSQL connection string"),
 
   // NVD API configuration
   NVD_API_KEY: z.string().optional().describe("NVD API key for higher rate limits"),
@@ -26,6 +33,12 @@ const envSchema = z.object({
     .nonnegative()
     .default(6000)
     .describe("Delay between API requests (ms)"),
+  MAX_MISSING_CVE_FETCHES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(50)
+    .describe("Max missing CVEs to fetch from NVD during KEV sync"),
 
   // Logging
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info").describe("Log level"),
@@ -42,7 +55,7 @@ export function loadEnv(): Env {
   } catch (error) {
     if (error instanceof z.ZodError) {
       console.error("❌ Environment validation failed:");
-      error.errors.forEach((err) => {
+      error.issues.forEach((err: z.ZodIssue) => {
         console.error(`  - ${err.path.join(".")}: ${err.message}`);
       });
       process.exit(1);
@@ -55,4 +68,3 @@ export function loadEnv(): Env {
  * Global environment configuration
  */
 export const env = loadEnv();
-
