@@ -7,7 +7,7 @@
 import { EPSSClient, type EPSSRecord } from "../clients/epss-client";
 import { DatabaseClient } from "../database/client";
 import { eq } from "drizzle-orm";
-import { knownExploitedVulnerabilities } from "../database/schema";
+import { cveVulnerabilities } from "../database/schema";
 
 /**
  * EPSS enrichment options
@@ -114,9 +114,9 @@ export class EPSSEnrichmentService {
       try {
         // Check if CVE exists in database
         const existing = await this.dbClient.db
-          .select({ cveId: knownExploitedVulnerabilities.cveId })
-          .from(knownExploitedVulnerabilities)
-          .where(eq(knownExploitedVulnerabilities.cveId, epssRecord.cve))
+          .select({ cveId: cveVulnerabilities.cveId })
+          .from(cveVulnerabilities)
+          .where(eq(cveVulnerabilities.cveId, epssRecord.cve))
           .limit(1);
 
         if (existing.length === 0) {

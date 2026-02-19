@@ -13,6 +13,24 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function copyDirectoryContents(sourceDir, targetDir) {
+  const entries = fs.readdirSync(sourceDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const sourcePath = path.join(sourceDir, entry.name);
+    const targetPath = path.join(targetDir, entry.name);
+
+    if (entry.isDirectory()) {
+      fs.mkdirSync(targetPath, { recursive: true });
+      copyDirectoryContents(sourcePath, targetPath);
+      continue;
+    }
+
+    if (entry.isFile()) {
+      fs.copyFileSync(sourcePath, targetPath);
+    }
+  }
+}
+
 console.log('🔨 Building for serverless deployment...');
 
 // Ensure dist directory exists
@@ -67,13 +85,7 @@ if (fs.existsSync(migrationsDir)) {
     fs.mkdirSync(distMigrationsDir, { recursive: true });
   }
 
-  const migrationFiles = fs.readdirSync(migrationsDir);
-  migrationFiles.forEach(file => {
-    fs.copyFileSync(
-      path.join(migrationsDir, file),
-      path.join(distMigrationsDir, file)
-    );
-  });
+  copyDirectoryContents(migrationsDir, distMigrationsDir);
 
   console.log('✅ Copied migrations to dist/migrations/');
 }

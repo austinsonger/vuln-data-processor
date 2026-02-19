@@ -1,7 +1,7 @@
 /**
  * Drizzle ORM Schema
  *
- * Schema definition for known_exploited_vulnerabilities table
+ * Schema definition for cve_vulnerabilities table
  * Matches Gondor's database schema
  */
 
@@ -10,11 +10,11 @@ import { pgTable, uuid, varchar, date, text, numeric, timestamp } from "drizzle-
 /**
  * Known Exploited Vulnerabilities Table
  *
- * This schema matches Gondor's known_exploited_vulnerabilities table.
+ * This schema matches Gondor's cve_vulnerabilities table.
  * When integrated into the monorepo, this can be replaced with an import
  * from Gondor's shared database package.
  */
-export const knownExploitedVulnerabilities = pgTable("known_exploited_vulnerabilities", {
+export const cveVulnerabilities = pgTable("cve_vulnerabilities", {
   // Primary key
   kevId: uuid("kev_id").defaultRandom().primaryKey(),
 
@@ -47,10 +47,10 @@ export const knownExploitedVulnerabilities = pgTable("known_exploited_vulnerabil
 /**
  * Type inference for insert operations
  */
-export type KEVInsert = typeof knownExploitedVulnerabilities.$inferInsert;
+export type CVEVulnerabilityInsert = typeof cveVulnerabilities.$inferInsert;
 
 /**
  * Type inference for select operations
  */
-export type KEVSelect = typeof knownExploitedVulnerabilities.$inferSelect;
+export type CVEVulnerabilitySelect = typeof cveVulnerabilities.$inferSelect;
 

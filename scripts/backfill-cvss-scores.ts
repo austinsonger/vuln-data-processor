@@ -117,7 +117,7 @@ async function backfillCvssScores(dryRun = false, batchSize = 1000): Promise<voi
     // Get total count
     const [countResult] = await sql`
       SELECT COUNT(*) as count 
-      FROM known_exploited_vulnerabilities 
+      FROM cve_vulnerabilities 
       WHERE raw_cve IS NOT NULL
     `;
     stats.total = parseInt(countResult.count);
@@ -139,7 +139,7 @@ async function backfillCvssScores(dryRun = false, batchSize = 1000): Promise<voi
               (raw_cve->'metrics'->'cvssMetricV30'->0->'cvssData'->>'baseScore')::numeric
             ) IS NOT NULL as v31_updated,
             (raw_cve->'metrics'->'cvssMetricV2'->0->'cvssData'->>'baseScore')::numeric IS NOT NULL as v2_updated
-          FROM known_exploited_vulnerabilities
+          FROM cve_vulnerabilities
           WHERE raw_cve IS NOT NULL
           ORDER BY kev_id
           LIMIT ${batchSize} OFFSET ${offset}
@@ -153,7 +153,7 @@ async function backfillCvssScores(dryRun = false, batchSize = 1000): Promise<voi
       } else {
         // Live update
         const results = await sql`
-          UPDATE known_exploited_vulnerabilities
+          UPDATE cve_vulnerabilities
           SET
             cvss_v31_base_score = COALESCE(
               (raw_cve->'metrics'->'cvssMetricV31'->0->'cvssData'->>'baseScore')::numeric,
@@ -178,7 +178,7 @@ async function backfillCvssScores(dryRun = false, batchSize = 1000): Promise<voi
             cvss_v2_base_score = (raw_cve->'metrics'->'cvssMetricV2'->0->'cvssData'->>'baseScore')::numeric,
             cvss_v2_base_severity = raw_cve->'metrics'->'cvssMetricV2'->0->'cvssData'->>'severity'
           WHERE kev_id IN (
-            SELECT kev_id FROM known_exploited_vulnerabilities
+            SELECT kev_id FROM cve_vulnerabilities
             WHERE raw_cve IS NOT NULL
             ORDER BY kev_id
             LIMIT ${batchSize} OFFSET ${offset}

@@ -1,13 +1,13 @@
 /**
  * Database Types
  *
- * Type definitions matching Gondor's known_exploited_vulnerabilities table schema
+ * Type definitions matching Gondor's cve_vulnerabilities table schema
  */
 
 /**
  * Known Exploited Vulnerability (KEV) record for database insertion
  */
-export interface KEVInsertRecord {
+export interface CVEVulnerabilityInsertRecord {
   cve_id: string;
   vendor_project: string;
   product: string;
@@ -76,7 +76,7 @@ export interface KEVInsertRecord {
 /**
  * KEV record from database (includes generated fields)
  */
-export interface KEVRecord extends KEVInsertRecord {
+export interface CVEVulnerabilityRecord extends CVEVulnerabilityInsertRecord {
   kev_id: string;
   fetched_at: Date;
 }

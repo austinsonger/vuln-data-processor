@@ -25,7 +25,16 @@
     "deploy:gcf": "gcloud builds submit . --config cloudbuild.yaml --project=mythic-cocoa-487608-a0",
     "deploy:workers": "wrangler deploy",
     "gcf:local": "functions-framework --target=processVulnData --source=dist --signature-type=http",
-    "workers:dev": "wrangler dev"
+    "workers:dev": "wrangler dev",
+    "db:start": "./scripts/cloud-sql-dev.sh start",
+    "db:stop": "./scripts/cloud-sql-dev.sh stop",
+    "db:restart": "./scripts/cloud-sql-dev.sh restart",
+    "db:status": "./scripts/cloud-sql-dev.sh status",
+    "db:env": "./scripts/cloud-sql-dev.sh env",
+    "db:doctor": "./scripts/cloud-sql-dev.sh doctor",
+    "db:auto-install": "./scripts/install-cloud-sql-launchd.sh",
+    "db:auto-uninstall": "./scripts/uninstall-cloud-sql-launchd.sh",
+    "db:auto-reinstall": "./scripts/uninstall-cloud-sql-launchd.sh && ./scripts/install-cloud-sql-launchd.sh"
   },
   "dependencies": {
     "@google-cloud/functions-framework": "^3.3.0",

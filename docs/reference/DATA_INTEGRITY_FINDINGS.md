@@ -8,7 +8,7 @@
 ✅ **The discrepancy is EXPECTED and NOT a bug.**
 
 Your database is in a **minimal/development state** with:
-- Only **15 CVEs** currently in the `known_exploited_vulnerabilities` table
+- Only **15 CVEs** currently in the `cve_vulnerabilities` table
 - **No EPSS data** stored yet (neither old nor new system)
 - **No migrations applied** for EPSS functionality
 
@@ -18,7 +18,7 @@ The numbers you saw (315k vs 130k) are from **documentation/design specs**, not 
 
 ### Tables Present
 ```
-known_exploited_vulnerabilities  ← Only 15 CVEs, no EPSS columns
+cve_vulnerabilities  ← Only 15 CVEs, no EPSS columns
 team_members
 tenant_invitations
 tenants
@@ -28,7 +28,7 @@ vulnerability_vdr_evaluations
 
 ### KEV Table Schema (Current)
 ```sql
-known_exploited_vulnerabilities:
+cve_vulnerabilities:
   - kev_id (UUID, PK)
   - cve_id (VARCHAR(20), UNIQUE)
   - vendor_project, product, vulnerability_name
@@ -45,13 +45,13 @@ known_exploited_vulnerabilities:
 **Location:** `migrations/001_add_epss_fields.sql`
 
 **What it does:**
-- Adds EPSS columns directly to `known_exploited_vulnerabilities` table
+- Adds EPSS columns directly to `cve_vulnerabilities` table
 - Stores only the current EPSS score (no history)
 - Downloads ALL EPSS scores from API (~315k), updates only matching CVEs
 
 **Migration:**
 ```sql
-ALTER TABLE known_exploited_vulnerabilities
+ALTER TABLE cve_vulnerabilities
 ADD COLUMN epss_score NUMERIC(10, 5);
 ADD COLUMN epss_percentile NUMERIC(10, 5);
 ADD COLUMN epss_updated_at TIMESTAMP;

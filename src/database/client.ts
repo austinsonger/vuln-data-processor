@@ -9,8 +9,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
-import { knownExploitedVulnerabilities } from "./schema";
-import type { KEVInsertRecord, KEVRecord, UpsertResult } from "../types/database";
+import { cveVulnerabilities } from "./schema";
+import type { CVEVulnerabilityInsertRecord, CVEVulnerabilityRecord, UpsertResult } from "../types/database";
 
 export class DatabaseClient {
   private client: postgres.Sql;
@@ -72,7 +72,7 @@ export class DatabaseClient {
   /**
    * Insert a single KEV record
    */
-  async insertKEV(record: KEVInsertRecord): Promise<KEVRecord | null> {
+  async insertKEV(record: CVEVulnerabilityInsertRecord): Promise<CVEVulnerabilityRecord | null> {
     const startTime = Date.now();
     try {
       logger.debug("Inserting KEV record", {
@@ -81,7 +81,7 @@ export class DatabaseClient {
       });
 
       const [inserted] = await this.db
-        .insert(knownExploitedVulnerabilities)
+        .insert(cveVulnerabilities)
         .values(this.mapToSchema(record))
         .returning();
 
@@ -91,7 +91,7 @@ export class DatabaseClient {
         cveId: record.cve_id,
       }, { duration });
 
-      return this.mapFromSchema(inserted) as KEVRecord;
+      return this.mapFromSchema(inserted) as CVEVulnerabilityRecord;
     } catch (error) {
       const duration = Date.now() - startTime;
       logger.error(
@@ -110,7 +110,7 @@ export class DatabaseClient {
   /**
    * Upsert KEV records (insert or update on conflict)
    */
-  async upsertKEVs(records: KEVInsertRecord[]): Promise<UpsertResult> {
+  async upsertKEVs(records: CVEVulnerabilityInsertRecord[]): Promise<UpsertResult> {
     const startTime = Date.now();
     const result: UpsertResult = {
       inserted: 0,
@@ -129,15 +129,15 @@ export class DatabaseClient {
         // Check if record exists
         const existing = await this.db
           .select()
-          .from(knownExploitedVulnerabilities)
-          .where(eq(knownExploitedVulnerabilities.cveId, record.cve_id))
+          .from(cveVulnerabilities)
+          .where(eq(cveVulnerabilities.cveId, record.cve_id))
           .limit(1);
 
         const mappedRecord = this.mapToSchema(record);
 
         if (existing.length === 0) {
           // Insert new record
-          await this.db.insert(knownExploitedVulnerabilities).values(mappedRecord);
+          await this.db.insert(cveVulnerabilities).values(mappedRecord);
           result.inserted++;
           logger.debug("CVE record inserted", {
             operation: "upsertKEVs",
@@ -147,12 +147,12 @@ export class DatabaseClient {
         } else {
           // Update existing record
           await this.db
-            .update(knownExploitedVulnerabilities)
+            .update(cveVulnerabilities)
             .set({
               ...mappedRecord,
               fetchedAt: new Date(),
             })
-            .where(eq(knownExploitedVulnerabilities.cveId, record.cve_id));
+            .where(eq(cveVulnerabilities.cveId, record.cve_id));
           result.updated++;
           logger.debug("CVE record updated", {
             operation: "upsertKEVs",
@@ -196,7 +196,7 @@ export class DatabaseClient {
    * Batch upsert with progress tracking
    */
   async batchUpsertKEVs(
-    records: KEVInsertRecord[],
+    records: CVEVulnerabilityInsertRecord[],
     batchSize: number = 100
   ): Promise<UpsertResult> {
     const startTime = Date.now();
@@ -256,7 +256,7 @@ export class DatabaseClient {
   /**
    * Get KEV by CVE ID
    */
-  async getKEVByCveId(cveId: string): Promise<KEVRecord | null> {
+  async getKEVByCveId(cveId: string): Promise<CVEVulnerabilityRecord | null> {
     try {
       logger.debug("Looking up KEV record", {
         operation: "getKEVByCveId",
@@ -265,12 +265,12 @@ export class DatabaseClient {
 
       // Select only cve_id for existence checks to avoid coupling to optional columns.
       const [record] = await this.db
-        .select({ cveId: knownExploitedVulnerabilities.cveId })
-        .from(knownExploitedVulnerabilities)
-        .where(eq(knownExploitedVulnerabilities.cveId, cveId))
+        .select({ cveId: cveVulnerabilities.cveId })
+        .from(cveVulnerabilities)
+        .where(eq(cveVulnerabilities.cveId, cveId))
         .limit(1);
 
-      return record ? ({ cve_id: record.cveId } as KEVRecord) : null;
+      return record ? ({ cve_id: record.cveId } as CVEVulnerabilityRecord) : null;
     } catch (error) {
       logger.error(
         "Failed to look up KEV record",
@@ -314,9 +314,9 @@ export class DatabaseClient {
     }
 
     await this.db
-      .update(knownExploitedVulnerabilities)
+      .update(cveVulnerabilities)
       .set(updateSet)
-      .where(eq(knownExploitedVulnerabilities.cveId, cveId));
+      .where(eq(cveVulnerabilities.cveId, cveId));
 
     return true;
   }
@@ -334,7 +334,7 @@ export class DatabaseClient {
    * Map database record to application format
    * Only maps the 16 columns that exist in the actual database schema
    */
-  private mapToSchema(record: KEVInsertRecord): any {
+  private mapToSchema(record: CVEVulnerabilityInsertRecord): any {
     return {
       // Core CVE information (required)
       cveId: record.cve_id,
@@ -364,7 +364,7 @@ export class DatabaseClient {
    * Map schema format to application format
    * Only maps the 16 columns that exist in the actual database schema
    */
-  private mapFromSchema(record: any): Partial<KEVRecord> {
+  private mapFromSchema(record: any): Partial<CVEVulnerabilityRecord> {
     return {
       // Primary key
       kev_id: record.kevId,

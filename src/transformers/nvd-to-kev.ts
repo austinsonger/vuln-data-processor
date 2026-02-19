@@ -6,7 +6,7 @@
 
 import { logger } from "../utils/logger";
 import type { NVDCveItem } from "../types/nvd";
-import type { KEVInsertRecord } from "../types/database";
+import type { CVEVulnerabilityInsertRecord } from "../types/database";
 
 /**
  * Extract English description from CVE descriptions
@@ -130,7 +130,7 @@ function extractVendorProduct(cve: NVDCveItem): { vendor: string; product: strin
 /**
  * Transform NVD CVE item to KEV insert record
  */
-export function transformNvdToKev(cve: NVDCveItem): KEVInsertRecord {
+export function transformNvdToKev(cve: NVDCveItem): CVEVulnerabilityInsertRecord {
   try {
     logger.debug("Transforming CVE to KEV record", {
       operation: "transformNvdToKev",
@@ -238,7 +238,7 @@ export function transformNvdToKev(cve: NVDCveItem): KEVInsertRecord {
 /**
  * Transform batch of NVD CVEs to KEV records
  */
-export function transformBatch(cves: NVDCveItem[]): KEVInsertRecord[] {
+export function transformBatch(cves: NVDCveItem[]): CVEVulnerabilityInsertRecord[] {
   const startTime = Date.now();
   const errors: Array<{ cveId: string; error: string }> = [];
 

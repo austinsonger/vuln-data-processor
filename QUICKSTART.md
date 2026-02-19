@@ -120,7 +120,7 @@ bun run my-import.ts
 ### "Table does not exist"
 
 - Ensure you're connecting to Gondor's database
-- The `known_exploited_vulnerabilities` table must exist
+- The `cve_vulnerabilities` table must exist
 - Check Gondor's migrations are applied
 
 ## Next Steps

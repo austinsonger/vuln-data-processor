@@ -12,12 +12,12 @@ This project uses **Drizzle ORM** to match Gondor's database architecture and pr
 
 ## Schema Definition
 
-The schema is defined in `src/database/schema.ts` and matches Gondor's `known_exploited_vulnerabilities` table:
+The schema is defined in `src/database/schema.ts` and matches Gondor's `cve_vulnerabilities` table:
 
 ```typescript
 import { pgTable, uuid, varchar, date, text, boolean, jsonb, numeric, timestamp } from "drizzle-orm/pg-core";
 
-export const knownExploitedVulnerabilities = pgTable("known_exploited_vulnerabilities", {
+export const cveVulnerabilities = pgTable("cve_vulnerabilities", {
   kevId: uuid("kev_id").defaultRandom().primaryKey(),
   cveId: varchar("cve_id", { length: 20 }).notNull().unique(),
   vendorProject: varchar("vendor_project", { length: 255 }).notNull(),
@@ -25,8 +25,8 @@ export const knownExploitedVulnerabilities = pgTable("known_exploited_vulnerabil
 });
 
 // Type inference
-export type KEVInsert = typeof knownExploitedVulnerabilities.$inferInsert;
-export type KEVSelect = typeof knownExploitedVulnerabilities.$inferSelect;
+export type CVEVulnerabilityInsert = typeof cveVulnerabilities.$inferInsert;
+export type CVEVulnerabilitySelect = typeof cveVulnerabilities.$inferSelect;
 ```
 
 ## Database Client
@@ -36,15 +36,15 @@ The `DatabaseClient` class uses Drizzle for all database operations:
 ```typescript
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq } from "drizzle-orm";
-import { knownExploitedVulnerabilities } from "./schema";
+import { cveVulnerabilities } from "./schema";
 
 export class DatabaseClient {
   private db: ReturnType<typeof drizzle>;
 
   // Insert
-  async insertKEV(record: KEVInsertRecord) {
+  async insertKEV(record: CVEVulnerabilityInsertRecord) {
     const [inserted] = await this.db
-      .insert(knownExploitedVulnerabilities)
+      .insert(cveVulnerabilities)
       .values(record)
       .returning();
     return inserted;
@@ -54,18 +54,18 @@ export class DatabaseClient {
   async getKEVByCveId(cveId: string) {
     const [record] = await this.db
       .select()
-      .from(knownExploitedVulnerabilities)
-      .where(eq(knownExploitedVulnerabilities.cveId, cveId))
+      .from(cveVulnerabilities)
+      .where(eq(cveVulnerabilities.cveId, cveId))
       .limit(1);
     return record;
   }
 
   // Update
-  async updateKEV(cveId: string, data: Partial<KEVInsert>) {
+  async updateKEV(cveId: string, data: Partial<CVEVulnerabilityInsert>) {
     await this.db
-      .update(knownExploitedVulnerabilities)
+      .update(cveVulnerabilities)
       .set(data)
-      .where(eq(knownExploitedVulnerabilities.cveId, cveId));
+      .where(eq(cveVulnerabilities.cveId, cveId));
   }
 }
 ```
@@ -76,7 +76,7 @@ export class DatabaseClient {
 
 ```typescript
 // ✅ TypeScript knows all fields and their types
-const record = await db.select().from(knownExploitedVulnerabilities);
+const record = await db.select().from(cveVulnerabilities);
 record.cveId; // string
 record.cvssV4BaseScore; // number | null
 record.isKev; // boolean
@@ -99,14 +99,14 @@ Your IDE will provide autocomplete for:
 // Complex queries with type safety
 const results = await db
   .select()
-  .from(knownExploitedVulnerabilities)
+  .from(cveVulnerabilities)
   .where(
     and(
-      eq(knownExploitedVulnerabilities.isKev, true),
-      gte(knownExploitedVulnerabilities.cvssV4BaseScore, 7.0)
+      eq(cveVulnerabilities.isKev, true),
+      gte(cveVulnerabilities.cvssV4BaseScore, 7.0)
     )
   )
-  .orderBy(desc(knownExploitedVulnerabilities.cvePublishedDate))
+  .orderBy(desc(cveVulnerabilities.cvePublishedDate))
   .limit(100);
 ```
 
@@ -118,14 +118,14 @@ When moved to Gondor's monorepo, you can replace the local schema with Gondor's:
 
 ```typescript
 // src/database/client.ts
-import { knownExploitedVulnerabilities } from "./schema";
+import { cveVulnerabilities } from "./schema";
 ```
 
 ### After (Monorepo)
 
 ```typescript
 // src/database/client.ts
-import { knownExploitedVulnerabilities } from "@gondor/database";
+import { cveVulnerabilities } from "@gondor/database";
 ```
 
 Then delete `src/database/schema.ts` - no longer needed!
@@ -137,12 +137,12 @@ Then delete `src/database/schema.ts` - no longer needed!
 ```typescript
 // ❌ No type safety
 const result = await sql`
-  SELECT * FROM known_exploited_vulnerabilities
+  SELECT * FROM cve_vulnerabilities
   WHERE cve_id = ${cveId}
 `;
 
 // ❌ Manual type casting
-const record = result[0] as KEVRecord;
+const record = result[0] as CVEVulnerabilityRecord;
 
 // ❌ No autocomplete
 // ❌ Typos caught at runtime
@@ -154,8 +154,8 @@ const record = result[0] as KEVRecord;
 // ✅ Full type safety
 const [record] = await db
   .select()
-  .from(knownExploitedVulnerabilities)
-  .where(eq(knownExploitedVulnerabilities.cveId, cveId));
+  .from(cveVulnerabilities)
+  .where(eq(cveVulnerabilities.cveId, cveId));
 
 // ✅ Automatic type inference
 // ✅ Autocomplete everywhere
@@ -170,30 +170,30 @@ If you had raw SQL queries, here's how to migrate:
 
 ```typescript
 // Before (Raw SQL)
-await sql`INSERT INTO known_exploited_vulnerabilities ${sql(record)}`;
+await sql`INSERT INTO cve_vulnerabilities ${sql(record)}`;
 
 // After (Drizzle)
-await db.insert(knownExploitedVulnerabilities).values(record);
+await db.insert(cveVulnerabilities).values(record);
 ```
 
 ### SELECT
 
 ```typescript
 // Before (Raw SQL)
-const result = await sql`SELECT * FROM known_exploited_vulnerabilities WHERE cve_id = ${cveId}`;
+const result = await sql`SELECT * FROM cve_vulnerabilities WHERE cve_id = ${cveId}`;
 
 // After (Drizzle)
-const result = await db.select().from(knownExploitedVulnerabilities).where(eq(knownExploitedVulnerabilities.cveId, cveId));
+const result = await db.select().from(cveVulnerabilities).where(eq(cveVulnerabilities.cveId, cveId));
 ```
 
 ### UPDATE
 
 ```typescript
 // Before (Raw SQL)
-await sql`UPDATE known_exploited_vulnerabilities SET is_kev = true WHERE cve_id = ${cveId}`;
+await sql`UPDATE cve_vulnerabilities SET is_kev = true WHERE cve_id = ${cveId}`;
 
 // After (Drizzle)
-await db.update(knownExploitedVulnerabilities).set({ isKev: true }).where(eq(knownExploitedVulnerabilities.cveId, cveId));
+await db.update(cveVulnerabilities).set({ isKev: true }).where(eq(cveVulnerabilities.cveId, cveId));
 ```
 
 ## Resources

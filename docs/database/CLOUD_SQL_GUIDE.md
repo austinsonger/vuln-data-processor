@@ -108,7 +108,7 @@ The database was populated by migrating data from the local PostgreSQL database:
 1. **Dumped local database**:
    ```bash
    pg_dump -h localhost -U austin-songer -d kev_catalog \
-     --table=known_exploited_vulnerabilities \
+     --table=cve_vulnerabilities \
      --no-owner --no-privileges > gondor_vuln_data.sql
    ```
 
@@ -130,7 +130,7 @@ The database was populated by migrating data from the local PostgreSQL database:
 
 5. **Verified**:
    ```bash
-   PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
+   PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM cve_vulnerabilities;"
    # Result: 130405 ✅
    ```
 
@@ -236,7 +236,7 @@ gcloud sql users list --instance=gondor --project=mythic-cocoa-487608-a0
 ./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
 
 # Query data using psql
-PGPASSWORD='MnOR7R6g:$/8_xoR' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
+PGPASSWORD='MnOR7R6g:$/8_xoR' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM cve_vulnerabilities;"
 
 # Expected: 130405
 ```

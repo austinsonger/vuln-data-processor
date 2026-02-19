@@ -9,7 +9,7 @@
 import type { Request, Response } from 'express';
 import { getServerlessDb, testServerlessConnection } from '../database/serverless-client';
 import { logger } from '../utils/logger';
-import { knownExploitedVulnerabilities } from '../database/schema';
+import { cveVulnerabilities } from '../database/schema';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { KEVSyncService } from '../services/kev-sync';
 import { ExportService } from '../services/export';
@@ -140,9 +140,9 @@ export function createGcfHandlers(
         try {
           console.log(`[getKEVByCveId] Querying CVE ${cveId}`);
           const [record] = await serverlessDb
-            .select({ cveId: knownExploitedVulnerabilities.cveId })
-            .from(knownExploitedVulnerabilities)
-            .where(eq(knownExploitedVulnerabilities.cveId, cveId))
+            .select({ cveId: cveVulnerabilities.cveId })
+            .from(cveVulnerabilities)
+            .where(eq(cveVulnerabilities.cveId, cveId))
             .limit(1);
           console.log(`[getKEVByCveId] Found record for ${cveId}: ${record ? 'yes' : 'no'}`);
           return record || null;
@@ -171,7 +171,7 @@ export function createGcfHandlers(
 
           // Avoid ORM-generated inserts over stale schema columns by pinning insert columns explicitly.
           await serverlessDb.execute(sql`
-            INSERT INTO known_exploited_vulnerabilities
+            INSERT INTO cve_vulnerabilities
               (cve_id, vendor_project, product, vulnerability_name, date_added, due_date, required_action)
             VALUES
               (${cveId}, ${vendorProject}, ${product}, ${vulnerabilityName}, ${dateAdded}, ${dueDate}, ${requiredAction})
@@ -218,9 +218,9 @@ export function createGcfHandlers(
           });
 
           await serverlessDb
-            .update(knownExploitedVulnerabilities)
+            .update(cveVulnerabilities)
             .set(updateSet)
-            .where(eq(knownExploitedVulnerabilities.cveId, cveId));
+            .where(eq(cveVulnerabilities.cveId, cveId));
           return true;
         } catch (error) {
           console.error(`[updateKEVMetadata] Error updating CVE ${cveId}:`, error);
@@ -448,16 +448,16 @@ export function createGcfHandlers(
           const db = getServerlessDb();
           const [stats] = await db
             .select({ total: count() })
-            .from(knownExploitedVulnerabilities);
+            .from(cveVulnerabilities);
 
           // Get latest CVE
           const latestCves = await db
             .select({
-              cveId: knownExploitedVulnerabilities.cveId,
-              fetchedAt: knownExploitedVulnerabilities.fetchedAt,
+              cveId: cveVulnerabilities.cveId,
+              fetchedAt: cveVulnerabilities.fetchedAt,
             })
-            .from(knownExploitedVulnerabilities)
-            .orderBy(desc(knownExploitedVulnerabilities.fetchedAt))
+            .from(cveVulnerabilities)
+            .orderBy(desc(cveVulnerabilities.fetchedAt))
             .limit(1);
 
           logger.info('Health check passed', {

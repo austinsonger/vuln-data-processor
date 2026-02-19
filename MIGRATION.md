@@ -84,10 +84,10 @@ Once in the monorepo, you can replace the local schema with Gondor's shared sche
 
 ```typescript
 // In src/database/client.ts, replace:
-import { knownExploitedVulnerabilities } from "./schema";
+import { cveVulnerabilities } from "./schema";
 
 // With:
-import { knownExploitedVulnerabilities } from "@gondor/database";
+import { cveVulnerabilities } from "@gondor/database";
 ```
 
 Then delete `src/database/schema.ts` as it's now redundant.

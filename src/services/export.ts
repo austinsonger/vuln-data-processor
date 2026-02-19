@@ -7,8 +7,8 @@
 
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { DatabaseClient } from "../database/client";
-import { knownExploitedVulnerabilities } from "../database/schema";
-import type { KEVSelect } from "../database/schema";
+import { cveVulnerabilities } from "../database/schema";
+import type { CVEVulnerabilitySelect } from "../database/schema";
 import { createStorage, type StorageType } from "../storage/factory";
 import type { StorageProvider } from "../storage/storage-interface";
 
@@ -38,7 +38,7 @@ export interface ExportResult {
     filtersApplied: ExportFilters;
     outputUrl?: string; // URL or path to exported file
   };
-  vulnerabilities: KEVSelect[];
+  vulnerabilities: CVEVulnerabilitySelect[];
 }
 
 export class ExportService {
@@ -75,14 +75,14 @@ export class ExportService {
     // Query database
     let query = this.dbClient.db
       .select()
-      .from(knownExploitedVulnerabilities);
+      .from(cveVulnerabilities);
 
     if (whereConditions.length > 0) {
       query = query.where(and(...whereConditions)) as any;
     }
 
     // Order by date added (newest first)
-    query = query.orderBy(desc(knownExploitedVulnerabilities.dateAdded)) as any;
+    query = query.orderBy(desc(cveVulnerabilities.dateAdded)) as any;
 
     if (filters.limit) {
       query = query.limit(filters.limit) as any;
@@ -173,17 +173,17 @@ export class ExportService {
     // TODO: Add these columns to database schema and re-enable filters
 
     if (filters.vendor) {
-      conditions.push(eq(knownExploitedVulnerabilities.vendorProject, filters.vendor));
+      conditions.push(eq(cveVulnerabilities.vendorProject, filters.vendor));
     }
 
     if (filters.publishedAfter) {
       const afterDate = new Date(filters.publishedAfter).toISOString().split('T')[0];
-      conditions.push(gte(knownExploitedVulnerabilities.dateAdded, afterDate));
+      conditions.push(gte(cveVulnerabilities.dateAdded, afterDate));
     }
 
     if (filters.publishedBefore) {
       const beforeDate = new Date(filters.publishedBefore).toISOString().split('T')[0];
-      conditions.push(lte(knownExploitedVulnerabilities.dateAdded, beforeDate));
+      conditions.push(lte(cveVulnerabilities.dateAdded, beforeDate));
     }
 
     return conditions;

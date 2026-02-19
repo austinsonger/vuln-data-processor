@@ -11,7 +11,7 @@ Simple guide to dump data from your local PostgreSQL database and import to Clou
 ```bash
 # Dump from local PostgreSQL database
 pg_dump -h localhost -U austin-songer -d kev_catalog \
-  --table=known_exploited_vulnerabilities \
+  --table=cve_vulnerabilities \
   --no-owner \
   --no-privileges \
   > gondor_vuln_data.sql
@@ -62,7 +62,7 @@ CREATE INDEX
 
 ```bash
 # Check record count via Cloud SQL Proxy (replace <YOUR_PASSWORD> with actual password)
-PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
+PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM cve_vulnerabilities;"
 ```
 
 **Expected output:**
@@ -80,7 +80,7 @@ If you want to skip creating the dump file:
 ```bash
 # Direct copy from local to Cloud SQL
 pg_dump -h localhost -U austin-songer -d kev_catalog \
-  --table=known_exploited_vulnerabilities \
+  --table=cve_vulnerabilities \
   --no-owner --no-privileges | \
 PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor
 ```
@@ -154,7 +154,7 @@ gcloud builds submit --config cloudbuild.yaml --project=mythic-cocoa-487608-a0
 ```bash
 # 1. Dump from local database
 pg_dump -h localhost -U austin-songer -d kev_catalog \
-  --table=known_exploited_vulnerabilities \
+  --table=cve_vulnerabilities \
   --no-owner --no-privileges > gondor_vuln_data.sql
 
 # 2. Set up Cloud SQL Proxy
@@ -168,7 +168,7 @@ PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d postgres
 PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor < gondor_vuln_data.sql
 
 # 5. Verify (should show 130405)
-PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
+PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM cve_vulnerabilities;"
 ```
 
 ✅ **Migration Complete: 130,405 records imported successfully!**

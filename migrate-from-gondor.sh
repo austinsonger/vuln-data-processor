@@ -43,10 +43,10 @@ SOURCE_URL="postgresql://${SOURCE_USER}:${SOURCE_PASSWORD}@${SOURCE_HOST}:${SOUR
 
 # Test source connection
 echo -e "${YELLOW}Testing connection to source database...${NC}"
-if PGPASSWORD="$SOURCE_PASSWORD" psql -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURCE_DB" -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;" > /dev/null 2>&1; then
-    RECORD_COUNT=$(PGPASSWORD="$SOURCE_PASSWORD" psql -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURCE_DB" -t -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;")
+if PGPASSWORD="$SOURCE_PASSWORD" psql -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURCE_DB" -c "SELECT COUNT(*) FROM cve_vulnerabilities;" > /dev/null 2>&1; then
+    RECORD_COUNT=$(PGPASSWORD="$SOURCE_PASSWORD" psql -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$SOURCE_USER" -d "$SOURCE_DB" -t -c "SELECT COUNT(*) FROM cve_vulnerabilities;")
     echo -e "${GREEN}✓ Connected to source database${NC}"
-    echo -e "${GREEN}  Found ${RECORD_COUNT} records in known_exploited_vulnerabilities${NC}"
+    echo -e "${GREEN}  Found ${RECORD_COUNT} records in cve_vulnerabilities${NC}"
 else
     echo -e "${RED}✗ Failed to connect to source database${NC}"
     exit 1
@@ -65,7 +65,7 @@ PGPASSWORD="$SOURCE_PASSWORD" pg_dump \
     -U "$SOURCE_USER" \
     -d "$SOURCE_DB" \
     --schema-only \
-    --table=known_exploited_vulnerabilities \
+    --table=cve_vulnerabilities \
     --no-owner \
     --no-privileges \
     > "$EXPORT_DIR/schema.sql"
@@ -79,7 +79,7 @@ PGPASSWORD="$SOURCE_PASSWORD" pg_dump \
     -U "$SOURCE_USER" \
     -d "$SOURCE_DB" \
     --data-only \
-    --table=known_exploited_vulnerabilities \
+    --table=cve_vulnerabilities \
     --no-owner \
     --no-privileges \
     > "$EXPORT_DIR/data.sql"
@@ -129,7 +129,7 @@ TARGET_COUNT=$(gcloud sql connect "$TARGET_INSTANCE" \
     --database="$TARGET_DATABASE" \
     --project="$TARGET_PROJECT" \
     --quiet \
-    -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;" 2>/dev/null | grep -E '^[0-9]+$' || echo "0")
+    -c "SELECT COUNT(*) FROM cve_vulnerabilities;" 2>/dev/null | grep -E '^[0-9]+$' || echo "0")
 
 echo -e "${GREEN}Migration Summary:${NC}"
 echo "  Source records: ${RECORD_COUNT}"
