@@ -3,6 +3,11 @@
 -- Created: 2026-02-16
 -- Author: System
 --
+-- IMPORTANT:
+-- Canonical migration for shared Gondor databases is:
+--   gondor/apps/beacon/migrations/047_add_kev_cvss_v31_v2_columns.sql
+-- Keep this file for historical/reference use only.
+--
 -- Rationale:
 -- - CVSS v3.1 is the current industry standard (most CVEs have v3.1 scores)
 -- - CVSS v2.0 is needed for legacy CVEs (pre-2016)
@@ -39,4 +44,3 @@ CREATE INDEX IF NOT EXISTS idx_kev_cvss_v31_attack_vector ON known_exploited_vul
 
 -- Note: Backfill script will populate these columns from raw_cve JSONB data
 -- Run: bun run scripts/backfill-cvss-scores.ts
-

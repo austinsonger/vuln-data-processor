@@ -1,5 +1,14 @@
 # Migration Guide: Moving to Gondor Monorepo
 
+## Schema Ownership (Important)
+
+For shared Gondor databases, schema migrations are owned by Gondor's centralized
+migration runner (`@gondor/database`) and should be applied from the monorepo.
+
+- Canonical KEV table DDL location: `gondor/apps/beacon/migrations/`
+- Local SQL files in this repository are historical/reference only
+- Do not run local migration SQL directly against the shared Gondor database
+
 This guide explains how to integrate the vulnerability data processor into the Gondor monorepo when you're ready.
 
 ## Current Structure (Standalone)
@@ -143,4 +152,3 @@ bun install
 ## Questions?
 
 The package is designed to work both standalone and in the monorepo, so you can test it independently before migrating!
-
