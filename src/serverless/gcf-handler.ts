@@ -8,17 +8,12 @@
 // Using Express types since Cloud Functions uses Express under the hood
 import type { Request, Response } from 'express';
 import { getServerlessDb, testServerlessConnection } from '../database/serverless-client';
-import { createStorage } from '../storage/factory';
 import { logger } from '../utils/logger';
 import { knownExploitedVulnerabilities } from '../database/schema';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { KEVSyncService } from '../services/kev-sync';
-import { DatabaseClient } from '../database/client';
-
-// Import services (these will be created/refactored)
-// import { ExportService } from '../services/export';
-// import { KEVSyncService } from '../services/kev-sync';
-// import { EPSSEnrichmentService } from '../services/epss-enrichment';
+import { ExportService } from '../services/export';
+import { EPSSEnrichmentService } from '../services/epss-enrichment';
 
 interface TaskRequest {
   task: 'export' | 'kev-sync' | 'epss-enrich' | 'health-check';
@@ -44,11 +39,20 @@ interface TaskRequest {
   };
 }
 
-interface TaskResponse {
-  success: boolean;
-  result?: any;
-  error?: string;
-}
+type ExportServiceLike = {
+  exportCVEs: (options?: Record<string, unknown>) => Promise<unknown>;
+};
+
+type EPSSEnrichmentServiceLike = {
+  enrichCVEs: (options?: Record<string, unknown>) => Promise<unknown>;
+};
+
+type GcfHandlerDependencies = {
+  exportService?: ExportServiceLike | (() => ExportServiceLike);
+  epssEnrichmentService?:
+    | EPSSEnrichmentServiceLike
+    | (() => EPSSEnrichmentServiceLike);
+};
 
 export function normalizeDateValue(value: unknown): string {
   if (value === null || value === undefined) {
@@ -225,14 +229,42 @@ export function createGcfHandlers(
       },
     };
     return new KEVSyncService({ dbClient });
-  }
+  },
+  dependencies: GcfHandlerDependencies = {}
 ) {
   let cachedKevSyncService: KEVSyncService | null = null;
+  let cachedExportService: ExportServiceLike | null = null;
+  let cachedEpssEnrichmentService: EPSSEnrichmentServiceLike | null = null;
+
   const getKevSyncService = (): KEVSyncService => {
     if (cachedKevSyncService) return cachedKevSyncService;
     cachedKevSyncService =
       typeof kevSyncService === "function" ? kevSyncService() : kevSyncService;
     return cachedKevSyncService;
+  };
+
+  const getExportService = (): ExportServiceLike => {
+    if (cachedExportService) return cachedExportService;
+
+    const configuredService = dependencies.exportService;
+    cachedExportService =
+      typeof configuredService === "function"
+        ? configuredService()
+        : configuredService ?? new ExportService();
+
+    return cachedExportService;
+  };
+
+  const getEpssEnrichmentService = (): EPSSEnrichmentServiceLike => {
+    if (cachedEpssEnrichmentService) return cachedEpssEnrichmentService;
+
+    const configuredService = dependencies.epssEnrichmentService;
+    cachedEpssEnrichmentService =
+      typeof configuredService === "function"
+        ? configuredService()
+        : configuredService ?? new EPSSEnrichmentService();
+
+    return cachedEpssEnrichmentService;
   };
 
   const processVulnData = async (req: Request, res: Response): Promise<void> => {
@@ -283,17 +315,36 @@ export function createGcfHandlers(
 
       switch (task) {
       case 'export': {
-        // TODO: Implement after refactoring ExportService
-        // const exportService = new ExportService(getServerlessDb());
-        // const result = await exportService.export({
-        //   storage: createStorage('gcs'),
-        //   ...options,
-        // });
-        res.json({ 
-          success: true, 
-          message: 'Export task not yet implemented',
+        logger.info("Starting export task", {
+          operation: "processVulnData.export",
+          requestId,
+        }, {
+          hasOutputPath: Boolean(options.outputPath),
+          filterKEV: options.filterKEV,
+          filterRansomware: options.filterRansomware,
+          limit: options.limit,
+        });
+
+        const result = await getExportService().exportCVEs({
+          filters: {
+            kevOnly: options.filterKEV,
+            ransomwareOnly: options.filterRansomware,
+            epssMinScore: options.minEpssScore,
+            epssMaxScore: options.maxEpssScore,
+            vendor: options.vendor,
+            publishedAfter: options.startDate,
+            publishedBefore: options.endDate,
+            limit: options.limit,
+          },
+          outputPath: options.outputPath,
+          pretty: options.pretty ?? false,
+          storageType: process.env.STORAGE_PROVIDER === 'local' ? 'local' : 'gcs',
+        });
+
+        res.json({
+          success: true,
           task,
-          options 
+          result,
         });
         break;
       }
@@ -344,17 +395,22 @@ export function createGcfHandlers(
       }
 
       case 'epss-enrich': {
-        // TODO: Implement after refactoring EPSSEnrichmentService
-        // const epssService = new EPSSEnrichmentService(getServerlessDb());
-        // const result = await epssService.enrichBatch({
-        //   batchSize: options.batchSize || 5000,
-        //   offset: options.offset || 0,
-        // });
+        logger.info("Starting EPSS enrichment task", {
+          operation: "processVulnData.epssEnrich",
+          requestId,
+          dryRun: options.dryRun,
+          batchSize: options.batchSize,
+        });
+
+        const result = await getEpssEnrichmentService().enrichCVEs({
+          batchSize: options.batchSize ?? 1000,
+          dryRun: options.dryRun ?? false,
+        });
+
         res.json({
           success: true,
-          message: 'EPSS enrichment task not yet implemented',
           task,
-          options
+          result,
         });
         break;
       }

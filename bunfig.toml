@@ -1,0 +1,6 @@
+# Bun configuration file
+# Automatically load .env file when running scripts
+
+[env]
+# Load .env file automatically
+loadEnv = true

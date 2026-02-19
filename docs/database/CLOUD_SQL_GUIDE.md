@@ -31,60 +31,69 @@ Complete guide for connecting your vulnerability data processor to Google Cloud 
 
 ## Connection Strings
 
-### For Cloud Functions (Unix Socket)
+### For Local Development (via Cloud SQL Proxy - TCP)
 
 ```
-postgresql://gondor_dev:<YOUR_PASSWORD>@/gondor?host=/cloudsql/mythic-cocoa-487608-a0:us-central1:gondor
+postgresql://gondor_dev:MnOR7R6g%3A%24%2F8_xoR@localhost:5433/gondor
 ```
 
-### For Local Development (via Cloud SQL Proxy)
+**Important**: Special characters in password must be URL-encoded:
+- `:` (colon) → `%3A`
+- `$` (dollar sign) → `%24`
+- `/` (forward slash) → `%2F`
+
+### For Cloud Functions/Cloud Run (Unix Socket)
 
 ```
-postgresql://gondor_dev:<YOUR_PASSWORD>@localhost:5433/gondor
+postgresql://gondor_dev:MnOR7R6g%3A%24%2F8_xoR@@@/gondor?host=/cloudsql/mythic-cocoa-487608-a0:us-central1:gondor
 ```
 
 ### For External Connections (Public IP)
 
 ```
-postgresql://gondor_dev:<YOUR_PASSWORD>@35.194.23.215:5432/gondor
+postgresql://gondor_dev:MnOR7R6g%3A%24%2F8_xoR@35.194.23.215:5432/gondor
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Store DATABASE_URL in Secret Manager
+### 1. Configure Local Development
+
+The `.env` file is pre-configured for local development. Verify it contains:
 
 ```bash
-# Create the secret (replace <YOUR_PASSWORD> with actual password)
-echo -n "postgresql://gondor_dev:<YOUR_PASSWORD>@/gondor?host=/cloudsql/mythic-cocoa-487608-a0:us-central1:gondor" | \
-  gcloud secrets create DATABASE_URL \
-    --project=mythic-cocoa-487608-a0 \
-    --data-file=-
-
-# Grant Cloud Functions access
-gcloud secrets add-iam-policy-binding DATABASE_URL \
-  --project=mythic-cocoa-487608-a0 \
-  --member="serviceAccount:710590418278-compute@developer.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
+DATABASE_URL=postgresql://gondor_dev:MnOR7R6g%3A%24%2F8_xoR@localhost:5433/gondor
 ```
 
-### 2. Test Connection Locally
+### 2. Start Cloud SQL Proxy
+
+Use the correct Cloud SQL Proxy v1 command with TCP flag:
 
 ```bash
-# Start Cloud SQL Proxy
-./cloud-sql-proxy mythic-cocoa-487608-a0:us-central1:gondor --port 5433 &
+./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
+```
 
-# Set DATABASE_URL for local testing
-export DATABASE_URL="postgresql://gondor_dev:<YOUR_PASSWORD>@localhost:5433/gondor"
+Wait for the proxy to start (you should see "Listening on 127.0.0.1:5433").
 
-# Test connection
+### 3. Test Connection
+
+```bash
+# Verify port 5433 is accessible
+nc -zv localhost 5433
+
+# Run export command
 bun run src/cli.ts export --limit 10 --pretty
 ```
 
-### 3. Deploy to Cloud Functions
+### 4. Deploy to Cloud Functions
+
+When deploying to Cloud Functions, update the DATABASE_URL to use Unix socket format:
 
 ```bash
+# Update .env to use Unix socket format
+# DATABASE_URL=postgresql://gondor_dev:MnOR7R6g%3A%24%2F8_xoR@@@/gondor?host=/cloudsql/mythic-cocoa-487608-a0:us-central1:gondor
+
 npm run deploy:gcf
 ```
 
@@ -129,45 +138,80 @@ The database was populated by migrating data from the local PostgreSQL database:
 
 ## Troubleshooting
 
-### Connection Refused
+### Error: "connect ENOENT /cloudsql/..."
 
-**Problem**: `Error: connect ECONNREFUSED`
-
-**Solution**:
-- Ensure Cloud SQL Proxy is running: `./cloud-sql-proxy mythic-cocoa-487608-a0:us-central1:gondor --port 5433`
-- Check DATABASE_URL is correct
-- Verify password is correct
-
-### EACCES Error (Cloud Functions)
-
-**Problem**: `Error: connect EACCES /cloudsql/...`
+**Problem**: Application tries to use Unix socket instead of TCP connection.
 
 **Solution**:
-- Cloud SQL Proxy socket not ready yet
+1. Verify `.env` has TCP connection string (localhost:5433)
+2. Ensure Cloud SQL Proxy is running with TCP flag:
+   ```bash
+   ./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
+   ```
+3. Check `bunfig.toml` exists and has `loadEnv = true`
+
+### Error: "must set -dir: using a unix socket"
+
+**Problem**: Using old Cloud SQL Proxy v1 command format.
+
+**Solution**: Use correct format with `-instances` flag:
+```bash
+./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
+```
+
+### Error: "Connection refused" on port 5433
+
+**Problem**: Cloud SQL Proxy is not running.
+
+**Solution**:
+```bash
+./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
+sleep 2
+nc -zv localhost 5433
+```
+
+### Error: "password authentication failed"
+
+**Problem**: Incorrect password in DATABASE_URL.
+
+**Solution**:
+1. Retrieve correct password from Secret Manager:
+   ```bash
+   gcloud secrets versions access latest --secret=DATABASE_URL --project=mythic-cocoa-487608-a0
+   ```
+2. Verify special characters are URL-encoded (`:` → `%3A`, `$` → `%24`, `/` → `%2F`)
+3. Update `.env` with correct password
+
+### Error: "EACCES /cloudsql/..." (Cloud Functions)
+
+**Problem**: Cloud SQL Proxy socket not ready in Cloud Functions.
+
+**Solution**:
 - Retry logic with exponential backoff is implemented
 - Connection will retry up to 3 times (1s, 2s, 4s delays)
-
-### SSL Certificate Error
-
-**Problem**: `Error: self signed certificate`
-
-**Solution**:
-- Cloud SQL requires SSL
-- Connection string should use `?sslmode=require`
-- Ensure SSL is enabled in Cloud SQL instance
-
-### Authentication Failed
-
-**Problem**: `Error: password authentication failed`
-
-**Solution**:
-- Verify password in Secret Manager matches actual password
-- Check user `gondor_dev` exists
-- Rotate password if needed: See REMEDIATION_GUIDE.md
+- Ensure Unix socket format is used in Cloud Functions environment
 
 ---
 
 ## Verification
+
+### Pre-Flight Checklist
+
+Before running CLI commands, verify:
+
+```bash
+# 1. Cloud SQL Proxy is running
+ps aux | grep cloud-sql-proxy | grep -v grep
+
+# 2. Port 5433 is accessible
+nc -zv localhost 5433
+
+# 3. DATABASE_URL is set correctly
+echo $DATABASE_URL
+
+# 4. bunfig.toml exists
+ls -la bunfig.toml
+```
 
 ### Check Database Status
 
@@ -188,11 +232,11 @@ gcloud sql users list --instance=gondor --project=mythic-cocoa-487608-a0
 ### Check Data
 
 ```bash
-# Connect via Cloud SQL Proxy
-./cloud-sql-proxy mythic-cocoa-487608-a0:us-central1:gondor --port 5433 &
+# Start Cloud SQL Proxy with TCP flag
+./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
 
-# Query data
-PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
+# Query data using psql
+PGPASSWORD='MnOR7R6g:$/8_xoR' psql -h localhost -p 5433 -U gondor_dev -d gondor -c "SELECT COUNT(*) FROM known_exploited_vulnerabilities;"
 
 # Expected: 130405
 ```
@@ -211,8 +255,9 @@ PGPASSWORD='<YOUR_PASSWORD>' psql -h localhost -p 5433 -U gondor_dev -d gondor -
 
 ## Related Documentation
 
-- **Deployment Guide**: `deployment/DEPLOYMENT_GUIDE.md`
-- **Remediation Guide**: `operations/REMEDIATION_GUIDE.md`
-- **Migration Guide**: `architecture/MIGRATION_GUIDE.md`
-- **Troubleshooting**: `operations/TROUBLESHOOTING.md`
+- **Local Development Setup**: `docs/database/LOCAL_DEVELOPMENT_SETUP.md` - Quick start for local development
+- **Deployment Guide**: `docs/deployment/DEPLOYMENT_GUIDE.md`
+- **Remediation Guide**: `docs/operations/REMEDIATION_GUIDE.md`
+- **Migration Guide**: `docs/architecture/MIGRATION_GUIDE.md`
+- **Troubleshooting**: `docs/operations/TROUBLESHOOTING.md`
 

@@ -4,14 +4,14 @@ A fresh, modern vulnerability data processor that fetches CVE data from the Nati
 
 ## Features
 
-- 🔍 **NVD API Integration** - Fetches vulnerability data from NVD API v2.0
-- 🔄 **Data Transformation** - Transforms NVD format to Gondor's KEV schema
-- 💾 **Drizzle ORM** - Type-safe database operations matching Gondor's architecture
-- 📦 **Batch Processing** - Efficient batch processing with configurable sizes
-- ⚡ **Rate Limiting** - Respects NVD API rate limits
-- 🎯 **Type-Safe** - Full TypeScript with Zod validation and Drizzle ORM
-- 🧪 **Dry Run Mode** - Test imports without writing to database
-- 🚀 **Monorepo Ready** - Uses same stack as Gondor (Drizzle, Bun, TypeScript)
+- **NVD API Integration** - Fetches vulnerability data from NVD API v2.0
+- **Data Transformation** - Transforms NVD format to Gondor's KEV schema
+- **Drizzle ORM** - Type-safe database operations matching Gondor's architecture
+- **Batch Processing** - Efficient batch processing with configurable sizes
+- **Rate Limiting** - Respects NVD API rate limits
+- **Type-Safe** - Full TypeScript with Zod validation and Drizzle ORM
+- **Dry Run Mode** - Test imports without writing to database
+- **Monorepo Ready** - Uses same stack as Gondor (Drizzle, Bun, TypeScript)
 
 ## Prerequisites
 

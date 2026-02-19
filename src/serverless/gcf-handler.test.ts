@@ -32,6 +32,90 @@ function createMockRes() {
 }
 
 describe("gcf-handler", () => {
+  it("runs export task via injected export service", async () => {
+    let receivedOptions: Record<string, unknown> | undefined;
+    const exportService = {
+      exportCVEs: async (options?: Record<string, unknown>) => {
+        receivedOptions = options;
+        return { metadata: { totalRecords: 0 }, vulnerabilities: [] };
+      },
+    };
+
+    const { processVulnData } = createGcfHandlers(undefined as any, {
+      exportService: exportService as any,
+    });
+    const req: any = {
+      method: "POST",
+      body: {
+        task: "export",
+        options: {
+          filterKEV: true,
+          filterRansomware: false,
+          minEpssScore: 0.25,
+          maxEpssScore: 0.9,
+          vendor: "Microsoft",
+          startDate: "2026-01-01",
+          endDate: "2026-01-31",
+          limit: 50,
+          outputPath: "exports/kev.json",
+          pretty: true,
+        },
+      },
+    };
+    const res = createMockRes();
+
+    await processVulnData(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.task).toBe("export");
+    expect((receivedOptions?.filters as any)?.kevOnly).toBe(true);
+    expect((receivedOptions?.filters as any)?.epssMinScore).toBe(0.25);
+    expect(receivedOptions?.outputPath).toBe("exports/kev.json");
+    expect(receivedOptions?.pretty).toBe(true);
+  });
+
+  it("runs epss-enrich task via injected enrichment service", async () => {
+    let receivedOptions: Record<string, unknown> | undefined;
+    const epssService = {
+      enrichCVEs: async (options?: Record<string, unknown>) => {
+        receivedOptions = options;
+        return {
+          totalEpssRecords: 10,
+          totalMatched: 8,
+          totalUpdated: 8,
+          totalFailed: 0,
+          errors: [],
+          duration: 1,
+        };
+      },
+    };
+
+    const { processVulnData } = createGcfHandlers(undefined as any, {
+      epssEnrichmentService: epssService as any,
+    });
+    const req: any = {
+      method: "POST",
+      body: {
+        task: "epss-enrich",
+        options: {
+          batchSize: 250,
+          dryRun: true,
+        },
+      },
+    };
+    const res = createMockRes();
+
+    await processVulnData(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.task).toBe("epss-enrich");
+    expect(receivedOptions?.batchSize).toBe(250);
+    expect(receivedOptions?.dryRun).toBe(true);
+    expect(res.body.result.totalUpdated).toBe(8);
+  });
+
   it("runs kev-sync task via service", async () => {
     const kevSyncService = {
       syncKEV: async () => ({

@@ -23,20 +23,22 @@ npm install
 bun install
 ```
 
-### 2. Set Up Database Connection
+### 2. Start Cloud SQL Proxy
 
 ```bash
-# Create .env file
-cp .env.example .env
+# Start the proxy with TCP flag
+./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
 
-# Edit .env with your database credentials
-export DATABASE_URL="postgresql://user:password@localhost:5432/kev_catalog"
+# Verify it's running
+nc -zv localhost 5433
 ```
 
 ### 3. Test Connection
 
+The `.env` file is pre-configured for local development. Run:
+
 ```bash
-# Test with Bun
+# Test with Bun (automatically loads .env)
 bun run src/cli.ts export --limit 10 --pretty
 
 # Or with Node.js
@@ -44,6 +46,8 @@ npm run dev:node -- export --limit 10 --pretty
 ```
 
 **Expected output**: JSON export of 10 CVEs
+
+For detailed setup instructions, see [Local Development Setup](database/LOCAL_DEVELOPMENT_SETUP.md)
 
 ---
 
@@ -152,10 +156,25 @@ bun run src/cli.ts export      # Export data
 
 ## Troubleshooting
 
-### Database Connection Failed
-- Check DATABASE_URL is correct
-- Ensure database is accessible
-- For Cloud Functions: Verify Cloud SQL Proxy is running
+### Database Connection Failed (Local Development)
+
+**Error**: `connect ENOENT /cloudsql/...` or `Connection refused`
+
+**Solution**:
+1. Verify Cloud SQL Proxy is running:
+   ```bash
+   ps aux | grep cloud-sql-proxy | grep -v grep
+   ```
+2. Start it with correct TCP flag:
+   ```bash
+   ./cloud-sql-proxy -instances=mythic-cocoa-487608-a0:us-central1:gondor=tcp:5433 &
+   ```
+3. Check port 5433 is accessible:
+   ```bash
+   nc -zv localhost 5433
+   ```
+
+See [Local Development Setup](database/LOCAL_DEVELOPMENT_SETUP.md) for detailed troubleshooting.
 
 ### Deployment Failed
 - Check gcloud is authenticated: `gcloud auth login`
@@ -163,7 +182,7 @@ bun run src/cli.ts export      # Export data
 - Check APIs are enabled: See [Deployment Guide](deployment/DEPLOYMENT_GUIDE.md)
 
 ### Tests Failing
-- Ensure database is running
+- Ensure Cloud SQL Proxy is running (for local tests)
 - Check DATABASE_URL environment variable
 - See [Testing Guide](development/TESTING_GUIDE.md)
 
