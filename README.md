@@ -21,6 +21,7 @@ A fresh, modern vulnerability data processor that fetches CVE data from the Nati
 
 ## Installation
 
+
 ```bash
 # Install dependencies
 bun install
