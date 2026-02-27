@@ -75,6 +75,9 @@ jobs:
 
       - name: Run tests
         run: bun test
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
+          NVD_API_KEY: test-key
 
   build:
     name: Build
