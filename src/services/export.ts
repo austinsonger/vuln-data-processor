@@ -73,9 +73,7 @@ export class ExportService {
     this.logFilters(filters);
 
     // Query database
-    let query = this.dbClient.db
-      .select()
-      .from(cveVulnerabilities);
+    let query = this.dbClient.db.select().from(cveVulnerabilities);
 
     if (whereConditions.length > 0) {
       query = query.where(and(...whereConditions)) as any;
@@ -110,11 +108,13 @@ export class ExportService {
 
       // Wait for stream to finish
       await new Promise<void>((resolve, reject) => {
-        writeStream.on('error', reject);
-        writeStream.on('finish', resolve);
+        writeStream.on("error", reject);
+        writeStream.on("finish", resolve);
 
         writeStream.write("{\n");
-        writeStream.write(`  "metadata": ${JSON.stringify(metadata, null, 2).replace(/\n/g, "\n  ")},\n`);
+        writeStream.write(
+          `  "metadata": ${JSON.stringify(metadata, null, 2).replace(/\n/g, "\n  ")},\n`
+        );
         writeStream.write('  "vulnerabilities": [\n');
 
         for (let i = 0; i < vulnerabilities.length; i++) {
@@ -138,9 +138,9 @@ export class ExportService {
 
       // Get the URL/path from storage provider
       const storageType = storageProvider.getType();
-      if (storageType === 'gcs') {
-        metadata.outputUrl = `gs://${process.env.GCS_BUCKET || 'vuln-data-exports'}/${outputPath}`;
-      } else if (storageType === 'r2') {
+      if (storageType === "gcs") {
+        metadata.outputUrl = `gs://${process.env.GCS_BUCKET || "vuln-data-exports"}/${outputPath}`;
+      } else if (storageType === "r2") {
         metadata.outputUrl = `r2://${outputPath}`;
       } else {
         metadata.outputUrl = outputPath;
@@ -150,9 +150,7 @@ export class ExportService {
     } else {
       // For stdout, use simple JSON.stringify (assuming smaller datasets)
       const result = { metadata, vulnerabilities };
-      const jsonOutput = pretty
-        ? JSON.stringify(result, null, 2)
-        : JSON.stringify(result);
+      const jsonOutput = pretty ? JSON.stringify(result, null, 2) : JSON.stringify(result);
 
       console.log("\n" + "=".repeat(60));
       console.log(jsonOutput);
@@ -177,12 +175,12 @@ export class ExportService {
     }
 
     if (filters.publishedAfter) {
-      const afterDate = new Date(filters.publishedAfter).toISOString().split('T')[0];
+      const afterDate = new Date(filters.publishedAfter).toISOString().split("T")[0];
       conditions.push(gte(cveVulnerabilities.dateAdded, afterDate));
     }
 
     if (filters.publishedBefore) {
-      const beforeDate = new Date(filters.publishedBefore).toISOString().split('T')[0];
+      const beforeDate = new Date(filters.publishedBefore).toISOString().split("T")[0];
       conditions.push(lte(cveVulnerabilities.dateAdded, beforeDate));
     }
 
@@ -201,7 +199,8 @@ export class ExportService {
     if (filters.epssMaxScore !== undefined) appliedFilters.push(`EPSS <= ${filters.epssMaxScore}`);
     if (filters.vendor) appliedFilters.push(`Vendor: ${filters.vendor}`);
     if (filters.publishedAfter) appliedFilters.push(`Published after: ${filters.publishedAfter}`);
-    if (filters.publishedBefore) appliedFilters.push(`Published before: ${filters.publishedBefore}`);
+    if (filters.publishedBefore)
+      appliedFilters.push(`Published before: ${filters.publishedBefore}`);
     if (filters.limit) appliedFilters.push(`Limit: ${filters.limit}`);
 
     if (appliedFilters.length > 0) {
@@ -211,4 +210,3 @@ export class ExportService {
     }
   }
 }
-

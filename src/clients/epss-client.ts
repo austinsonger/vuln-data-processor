@@ -46,9 +46,11 @@ export class EPSSClient {
    * @param options - Download options
    * @returns EPSS data with metadata and records
    */
-  async downloadScores(options: {
-    onProgress?: (current: number, total?: number) => void;
-  } = {}): Promise<EPSSData> {
+  async downloadScores(
+    options: {
+      onProgress?: (current: number, total?: number) => void;
+    } = {}
+  ): Promise<EPSSData> {
     const url = `${this.baseUrl}/epss_scores-current.csv.gz`;
 
     console.log(`📥 Downloading EPSS scores from ${url}...`);
@@ -174,4 +176,3 @@ export class EPSSClient {
     return { cve, epss, percentile };
   }
 }
-

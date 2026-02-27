@@ -105,14 +105,22 @@ export const nvdCveItemSchema = z.object({
   descriptions: z.array(descriptionSchema),
   metrics: z
     .object({
-      cvssMetricV31: z.array(z.object({
-        cvssData: cvssV3Schema,
-        exploitabilityScore: z.number().optional(),
-      })).optional(),
-      cvssMetricV30: z.array(z.object({
-        cvssData: cvssV3Schema,
-        exploitabilityScore: z.number().optional(),
-      })).optional(),
+      cvssMetricV31: z
+        .array(
+          z.object({
+            cvssData: cvssV3Schema,
+            exploitabilityScore: z.number().optional(),
+          })
+        )
+        .optional(),
+      cvssMetricV30: z
+        .array(
+          z.object({
+            cvssData: cvssV3Schema,
+            exploitabilityScore: z.number().optional(),
+          })
+        )
+        .optional(),
       cvssMetricV2: z.array(z.object({ cvssData: cvssV2Schema })).optional(),
       cvssMetricV40: z.array(z.object({ cvssData: cvssV4Schema })).optional(),
     })
@@ -154,4 +162,3 @@ export type CVSSv3 = z.infer<typeof cvssV3Schema>;
 export type CVSSv4 = z.infer<typeof cvssV4Schema>;
 export type Reference = z.infer<typeof referenceSchema>;
 export type CWE = z.infer<typeof cweSchema>;
-

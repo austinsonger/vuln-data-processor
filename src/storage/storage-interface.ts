@@ -1,6 +1,6 @@
 /**
  * Storage Provider Interface
- * 
+ *
  * Abstraction layer for file storage operations that works across:
  * - Local filesystem (for CLI)
  * - Google Cloud Storage (for GCF)
@@ -46,6 +46,5 @@ export interface StorageProvider {
   /**
    * Get the storage type
    */
-  getType(): 'local' | 'gcs' | 'r2';
+  getType(): "local" | "gcs" | "r2";
 }
-

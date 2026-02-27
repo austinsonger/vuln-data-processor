@@ -6,17 +6,17 @@
  */
 
 // Using Express types since Cloud Functions uses Express under the hood
-import type { Request, Response } from 'express';
-import { getServerlessDb, testServerlessConnection } from '../database/serverless-client';
-import { logger } from '../utils/logger';
-import { cveVulnerabilities } from '../database/schema';
-import { count, desc, eq, sql } from 'drizzle-orm';
-import { KEVSyncService } from '../services/kev-sync';
-import { ExportService } from '../services/export';
-import { EPSSEnrichmentService } from '../services/epss-enrichment';
+import type { Request, Response } from "express";
+import { getServerlessDb, testServerlessConnection } from "../database/serverless-client";
+import { logger } from "../utils/logger";
+import { cveVulnerabilities } from "../database/schema";
+import { count, desc, eq, sql } from "drizzle-orm";
+import { KEVSyncService } from "../services/kev-sync";
+import { ExportService } from "../services/export";
+import { EPSSEnrichmentService } from "../services/epss-enrichment";
 
 interface TaskRequest {
-  task: 'export' | 'kev-sync' | 'epss-enrich' | 'health-check';
+  task: "export" | "kev-sync" | "epss-enrich" | "health-check";
   options?: {
     // Export options
     filterKEV?: boolean;
@@ -49,16 +49,14 @@ type EPSSEnrichmentServiceLike = {
 
 type GcfHandlerDependencies = {
   exportService?: ExportServiceLike | (() => ExportServiceLike);
-  epssEnrichmentService?:
-    | EPSSEnrichmentServiceLike
-    | (() => EPSSEnrichmentServiceLike);
+  epssEnrichmentService?: EPSSEnrichmentServiceLike | (() => EPSSEnrichmentServiceLike);
 };
 
 export function normalizeDateValue(value: unknown): string {
   if (value === null || value === undefined) {
-    throw new Error('Date value is required');
+    throw new Error("Date value is required");
   }
-  if (value instanceof Date) return value.toISOString().split('T')[0];
+  if (value instanceof Date) return value.toISOString().split("T")[0];
   return String(value);
 }
 
@@ -74,15 +72,9 @@ export function mapToCompatibleKevInsert(record: any) {
   };
 }
 
-export function buildCompatibleKevInsertValues(record: any): [
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-] {
+export function buildCompatibleKevInsertValues(
+  record: any
+): [string, string, string, string, string, string, string] {
   const mapped = mapToCompatibleKevInsert(record);
   return [
     mapped.cveId,
@@ -132,7 +124,7 @@ export function createGcfHandlers(
           await serverlessDb.execute(sql`SELECT 1 as test`);
           return true;
         } catch (error) {
-          console.error('Database connection test failed:', error);
+          console.error("Database connection test failed:", error);
           return false;
         }
       },
@@ -144,7 +136,7 @@ export function createGcfHandlers(
             .from(cveVulnerabilities)
             .where(eq(cveVulnerabilities.cveId, cveId))
             .limit(1);
-          console.log(`[getKEVByCveId] Found record for ${cveId}: ${record ? 'yes' : 'no'}`);
+          console.log(`[getKEVByCveId] Found record for ${cveId}: ${record ? "yes" : "no"}`);
           return record || null;
         } catch (error) {
           console.error(`[getKEVByCveId] Error querying CVE ${cveId}:`, error);
@@ -242,8 +234,7 @@ export function createGcfHandlers(
 
   const getKevSyncService = (): KEVSyncService => {
     if (cachedKevSyncService) return cachedKevSyncService;
-    cachedKevSyncService =
-      typeof kevSyncService === "function" ? kevSyncService() : kevSyncService;
+    cachedKevSyncService = typeof kevSyncService === "function" ? kevSyncService() : kevSyncService;
     return cachedKevSyncService;
   };
 
@@ -254,7 +245,7 @@ export function createGcfHandlers(
     cachedExportService =
       typeof configuredService === "function"
         ? configuredService()
-        : configuredService ?? new ExportService();
+        : (configuredService ?? new ExportService());
 
     return cachedExportService;
   };
@@ -266,7 +257,7 @@ export function createGcfHandlers(
     cachedEpssEnrichmentService =
       typeof configuredService === "function"
         ? configuredService()
-        : configuredService ?? new EPSSEnrichmentService();
+        : (configuredService ?? new EPSSEnrichmentService());
 
     return cachedEpssEnrichmentService;
   };
@@ -276,24 +267,24 @@ export function createGcfHandlers(
     const requestId = `${startTime}-${Math.random().toString(36).substring(2, 11)}`;
 
     // Set CORS headers
-    res.set('Access-Control-Allow-Origin', '*');
-    res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.set('Access-Control-Allow-Headers', 'Content-Type');
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type");
 
     // Handle preflight
-    if (req.method === 'OPTIONS') {
-      res.status(204).send('');
+    if (req.method === "OPTIONS") {
+      res.status(204).send("");
       return;
     }
 
     // Only allow POST
-    if (req.method !== 'POST') {
+    if (req.method !== "POST") {
       logger.warn("Invalid HTTP method for processVulnData", {
         operation: "processVulnData",
         requestId,
         method: req.method,
       });
-      res.status(405).json({ success: false, error: 'Method not allowed' });
+      res.status(405).json({ success: false, error: "Method not allowed" });
       return;
     }
 
@@ -305,76 +296,52 @@ export function createGcfHandlers(
           operation: "processVulnData",
           requestId,
         });
-        res.status(400).json({ success: false, error: 'Task type is required' });
+        res.status(400).json({ success: false, error: "Task type is required" });
         return;
       }
 
-      logger.info(`Processing task: ${task}`, {
-        operation: "processVulnData",
-        requestId,
-        task,
-      }, {
-        options: JSON.stringify(options),
-      });
+      logger.info(
+        `Processing task: ${task}`,
+        {
+          operation: "processVulnData",
+          requestId,
+          task,
+        },
+        {
+          options: JSON.stringify(options),
+        }
+      );
 
       switch (task) {
-      case 'export': {
-        logger.info("Starting export task", {
-          operation: "processVulnData.export",
-          requestId,
-        }, {
-          hasOutputPath: Boolean(options.outputPath),
-          filterKEV: options.filterKEV,
-          filterRansomware: options.filterRansomware,
-          limit: options.limit,
-        });
+        case "export": {
+          logger.info(
+            "Starting export task",
+            {
+              operation: "processVulnData.export",
+              requestId,
+            },
+            {
+              hasOutputPath: Boolean(options.outputPath),
+              filterKEV: options.filterKEV,
+              filterRansomware: options.filterRansomware,
+              limit: options.limit,
+            }
+          );
 
-        const result = await getExportService().exportCVEs({
-          filters: {
-            kevOnly: options.filterKEV,
-            ransomwareOnly: options.filterRansomware,
-            epssMinScore: options.minEpssScore,
-            epssMaxScore: options.maxEpssScore,
-            vendor: options.vendor,
-            publishedAfter: options.startDate,
-            publishedBefore: options.endDate,
-            limit: options.limit,
-          },
-          outputPath: options.outputPath,
-          pretty: options.pretty ?? false,
-          storageType: process.env.STORAGE_PROVIDER === 'local' ? 'local' : 'gcs',
-        });
-
-        res.json({
-          success: true,
-          task,
-          result,
-        });
-        break;
-      }
-
-      case 'kev-sync': {
-        try {
-          logger.info("Starting KEV sync task", {
-            operation: "processVulnData.kevSync",
-            requestId,
-            dryRun: options.dryRun,
-          });
-
-          const result = await getKevSyncService().syncKEV({
-            dryRun: options.dryRun,
-          });
-
-          const duration = Date.now() - startTime;
-          logger.info("KEV sync task completed", {
-            operation: "processVulnData.kevSync",
-            requestId,
-          }, {
-            duration,
-            totalKevRecords: result.totalKevRecords,
-            totalMatched: result.totalMatched,
-            totalUpdated: result.totalUpdated,
-            totalFailed: result.totalFailed,
+          const result = await getExportService().exportCVEs({
+            filters: {
+              kevOnly: options.filterKEV,
+              ransomwareOnly: options.filterRansomware,
+              epssMinScore: options.minEpssScore,
+              epssMaxScore: options.maxEpssScore,
+              vendor: options.vendor,
+              publishedAfter: options.startDate,
+              publishedBefore: options.endDate,
+              limit: options.limit,
+            },
+            outputPath: options.outputPath,
+            pretty: options.pretty ?? false,
+            storageType: process.env.STORAGE_PROVIDER === "local" ? "local" : "gcs",
           });
 
           res.json({
@@ -382,137 +349,171 @@ export function createGcfHandlers(
             task,
             result,
           });
-        } catch (error) {
-          const duration = Date.now() - startTime;
-          logger.error(
-            "KEV sync task failed",
-            error,
-            {
+          break;
+        }
+
+        case "kev-sync": {
+          try {
+            logger.info("Starting KEV sync task", {
               operation: "processVulnData.kevSync",
               requestId,
-            },
-            { duration }
-          );
-          throw error;
-        }
-        break;
-      }
+              dryRun: options.dryRun,
+            });
 
-      case 'epss-enrich': {
-        logger.info("Starting EPSS enrichment task", {
-          operation: "processVulnData.epssEnrich",
-          requestId,
-          dryRun: options.dryRun,
-          batchSize: options.batchSize,
-        });
+            const result = await getKevSyncService().syncKEV({
+              dryRun: options.dryRun,
+            });
 
-        const result = await getEpssEnrichmentService().enrichCVEs({
-          batchSize: options.batchSize ?? 1000,
-          dryRun: options.dryRun ?? false,
-        });
-
-        res.json({
-          success: true,
-          task,
-          result,
-        });
-        break;
-      }
-
-      case 'health-check': {
-        try {
-          logger.info('Starting health check', {
-            operation: 'processVulnData.healthCheck',
-            requestId,
-          });
-
-          // Test database connection
-          const dbConnected = await testServerlessConnection();
-
-          if (!dbConnected) {
-            logger.error(
-              'Health check failed: Database connection failed',
-              new Error('Database connection failed'),
+            const duration = Date.now() - startTime;
+            logger.info(
+              "KEV sync task completed",
               {
-                operation: 'processVulnData.healthCheck',
+                operation: "processVulnData.kevSync",
                 requestId,
+              },
+              {
+                duration,
+                totalKevRecords: result.totalKevRecords,
+                totalMatched: result.totalMatched,
+                totalUpdated: result.totalUpdated,
+                totalFailed: result.totalFailed,
               }
             );
-            res.status(503).json({
-              success: false,
-              error: 'Database connection failed',
-              checks: {
-                database: false,
-              }
+
+            res.json({
+              success: true,
+              task,
+              result,
             });
-            return;
+          } catch (error) {
+            const duration = Date.now() - startTime;
+            logger.error(
+              "KEV sync task failed",
+              error,
+              {
+                operation: "processVulnData.kevSync",
+                requestId,
+              },
+              { duration }
+            );
+            throw error;
           }
+          break;
+        }
 
-          // Get database statistics
-          const db = getServerlessDb();
-          const [stats] = await db
-            .select({ total: count() })
-            .from(cveVulnerabilities);
-
-          // Get latest CVE
-          const latestCves = await db
-            .select({
-              cveId: cveVulnerabilities.cveId,
-              fetchedAt: cveVulnerabilities.fetchedAt,
-            })
-            .from(cveVulnerabilities)
-            .orderBy(desc(cveVulnerabilities.fetchedAt))
-            .limit(1);
-
-          logger.info('Health check passed', {
-            operation: 'processVulnData.healthCheck',
+        case "epss-enrich": {
+          logger.info("Starting EPSS enrichment task", {
+            operation: "processVulnData.epssEnrich",
             requestId,
-          }, {
-            totalCves: stats.total,
-            latestCveId: latestCves[0]?.cveId || null,
-            nodeVersion: process.version,
-            storageProvider: process.env.STORAGE_PROVIDER || 'unknown',
+            dryRun: options.dryRun,
+            batchSize: options.batchSize,
+          });
+
+          const result = await getEpssEnrichmentService().enrichCVEs({
+            batchSize: options.batchSize ?? 1000,
+            dryRun: options.dryRun ?? false,
           });
 
           res.json({
             success: true,
-            message: 'Health check passed',
-            checks: {
-              database: true,
-            },
-            stats: {
-              totalCves: stats.total,
-              latestCve: latestCves[0] || null,
-            },
-            environment: {
-              nodeVersion: process.version,
-              storageProvider: process.env.STORAGE_PROVIDER || 'unknown',
-            }
+            task,
+            result,
           });
-        } catch (error) {
-          logger.error(
-            'Health check failed with exception',
-            error,
-            {
-              operation: 'processVulnData.healthCheck',
-              requestId,
-            }
-          );
-          throw error;
+          break;
         }
-        break;
-      }
 
-      default:
-        logger.warn("Invalid task type", {
-          operation: "processVulnData",
-          requestId,
-          task,
-        });
-        res.status(400).json({
-          success: false,
-          error: `Invalid task type: ${task}`
-        });
+        case "health-check": {
+          try {
+            logger.info("Starting health check", {
+              operation: "processVulnData.healthCheck",
+              requestId,
+            });
+
+            // Test database connection
+            const dbConnected = await testServerlessConnection();
+
+            if (!dbConnected) {
+              logger.error(
+                "Health check failed: Database connection failed",
+                new Error("Database connection failed"),
+                {
+                  operation: "processVulnData.healthCheck",
+                  requestId,
+                }
+              );
+              res.status(503).json({
+                success: false,
+                error: "Database connection failed",
+                checks: {
+                  database: false,
+                },
+              });
+              return;
+            }
+
+            // Get database statistics
+            const db = getServerlessDb();
+            const [stats] = await db.select({ total: count() }).from(cveVulnerabilities);
+
+            // Get latest CVE
+            const latestCves = await db
+              .select({
+                cveId: cveVulnerabilities.cveId,
+                fetchedAt: cveVulnerabilities.fetchedAt,
+              })
+              .from(cveVulnerabilities)
+              .orderBy(desc(cveVulnerabilities.fetchedAt))
+              .limit(1);
+
+            logger.info(
+              "Health check passed",
+              {
+                operation: "processVulnData.healthCheck",
+                requestId,
+              },
+              {
+                totalCves: stats.total,
+                latestCveId: latestCves[0]?.cveId || null,
+                nodeVersion: process.version,
+                storageProvider: process.env.STORAGE_PROVIDER || "unknown",
+              }
+            );
+
+            res.json({
+              success: true,
+              message: "Health check passed",
+              checks: {
+                database: true,
+              },
+              stats: {
+                totalCves: stats.total,
+                latestCve: latestCves[0] || null,
+              },
+              environment: {
+                nodeVersion: process.version,
+                storageProvider: process.env.STORAGE_PROVIDER || "unknown",
+              },
+            });
+          } catch (error) {
+            logger.error("Health check failed with exception", error, {
+              operation: "processVulnData.healthCheck",
+              requestId,
+            });
+            throw error;
+          }
+          break;
+        }
+
+        default:
+          logger.warn("Invalid task type", {
+            operation: "processVulnData",
+            requestId,
+            task,
+          });
+          res.status(400).json({
+            success: false,
+            error: `Invalid task type: ${task}`,
+          });
       }
     } catch (error) {
       const duration = Date.now() - startTime;
@@ -527,50 +528,62 @@ export function createGcfHandlers(
       );
       res.status(500).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : "Unknown error",
       });
     }
   };
 
-/**
- * Scheduled function for daily KEV sync
- * Triggered by Cloud Scheduler via Pub/Sub
- *
- * Note: Pub/Sub-triggered Cloud Functions use CloudEvents, not HTTP req/res
- */
+  /**
+   * Scheduled function for daily KEV sync
+   * Triggered by Cloud Scheduler via Pub/Sub
+   *
+   * Note: Pub/Sub-triggered Cloud Functions use CloudEvents, not HTTP req/res
+   */
   const dailyKEVSync = async (cloudEvent: CloudEvent): Promise<void> => {
     const startTime = Date.now();
     const requestId = `${startTime}-${Math.random().toString(36).substring(2, 11)}`;
 
     try {
-      logger.info('Starting daily KEV sync', {
-        operation: 'dailyKEVSync',
-        requestId,
-      }, {
-        cloudEventId: cloudEvent.id,
-        cloudEventSource: cloudEvent.source,
-      });
+      logger.info(
+        "Starting daily KEV sync",
+        {
+          operation: "dailyKEVSync",
+          requestId,
+        },
+        {
+          cloudEventId: cloudEvent.id,
+          cloudEventSource: cloudEvent.source,
+        }
+      );
 
       // Decode the Pub/Sub message data if present
       let messageData = {};
       if (cloudEvent.data?.message?.data) {
-        const decodedData = Buffer.from(cloudEvent.data.message.data, 'base64').toString();
+        const decodedData = Buffer.from(cloudEvent.data.message.data, "base64").toString();
         try {
           messageData = JSON.parse(decodedData);
-          logger.debug('Decoded Pub/Sub message data', {
-            operation: 'dailyKEVSync',
-            requestId,
-          }, { messageData });
+          logger.debug(
+            "Decoded Pub/Sub message data",
+            {
+              operation: "dailyKEVSync",
+              requestId,
+            },
+            { messageData }
+          );
         } catch (e) {
-          logger.debug('Pub/Sub message data (raw)', {
-            operation: 'dailyKEVSync',
-            requestId,
-          }, { rawData: decodedData });
+          logger.debug(
+            "Pub/Sub message data (raw)",
+            {
+              operation: "dailyKEVSync",
+              requestId,
+            },
+            { rawData: decodedData }
+          );
         }
       }
 
-      logger.info('Executing KEV sync service', {
-        operation: 'dailyKEVSync',
+      logger.info("Executing KEV sync service", {
+        operation: "dailyKEVSync",
         requestId,
       });
 
@@ -579,25 +592,29 @@ export function createGcfHandlers(
       const duration = Date.now() - startTime;
 
       // Log detailed results
-      logger.info('KEV sync completed', {
-        operation: 'dailyKEVSync',
-        requestId,
-      }, {
-        totalKevRecords: result.totalKevRecords,
-        totalMatched: result.totalMatched,
-        totalUpdated: result.totalUpdated,
-        totalFailed: result.totalFailed,
-        duration,
-        throughput: Math.round((result.totalKevRecords / duration) * 1000),
-      });
+      logger.info(
+        "KEV sync completed",
+        {
+          operation: "dailyKEVSync",
+          requestId,
+        },
+        {
+          totalKevRecords: result.totalKevRecords,
+          totalMatched: result.totalMatched,
+          totalUpdated: result.totalUpdated,
+          totalFailed: result.totalFailed,
+          duration,
+          throughput: Math.round((result.totalKevRecords / duration) * 1000),
+        }
+      );
 
       // Check if all records failed - this is a critical error
       if (result.totalFailed === result.totalKevRecords && result.totalKevRecords > 0) {
         logger.error(
-          'CRITICAL: All KEV records failed to process',
-          new Error('All KEV records failed'),
+          "CRITICAL: All KEV records failed to process",
+          new Error("All KEV records failed"),
           {
-            operation: 'dailyKEVSync',
+            operation: "dailyKEVSync",
             requestId,
           },
           {
@@ -609,7 +626,7 @@ export function createGcfHandlers(
 
         throw new Error(
           `KEV sync failed: All ${result.totalKevRecords} records failed to process. ` +
-          `Check logs for details. First error: ${result.errors[0]?.error || 'Unknown'}`
+            `Check logs for details. First error: ${result.errors[0]?.error || "Unknown"}`
         );
       }
 
@@ -618,7 +635,7 @@ export function createGcfHandlers(
         logger.warn(
           `KEV sync completed with ${result.totalFailed} failures`,
           {
-            operation: 'dailyKEVSync',
+            operation: "dailyKEVSync",
             requestId,
           },
           {
@@ -630,21 +647,25 @@ export function createGcfHandlers(
         );
       }
 
-      logger.info('Daily KEV sync completed successfully', {
-        operation: 'dailyKEVSync',
-        requestId,
-      }, {
-        duration,
-        totalProcessed: result.totalKevRecords,
-        totalUpdated: result.totalUpdated,
-      });
+      logger.info(
+        "Daily KEV sync completed successfully",
+        {
+          operation: "dailyKEVSync",
+          requestId,
+        },
+        {
+          duration,
+          totalProcessed: result.totalKevRecords,
+          totalUpdated: result.totalUpdated,
+        }
+      );
     } catch (error) {
       const duration = Date.now() - startTime;
       logger.error(
-        'Daily KEV sync failed',
+        "Daily KEV sync failed",
         error,
         {
-          operation: 'dailyKEVSync',
+          operation: "dailyKEVSync",
           requestId,
         },
         { duration }

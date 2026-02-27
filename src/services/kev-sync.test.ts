@@ -161,8 +161,6 @@ describe("KEVSyncService", () => {
 
     const service = new KEVSyncService({ kevClient, nvdClient, dbClient });
 
-    await expect(service.syncKEV()).rejects.toThrow(
-      "KEV sync failed: Database connection failed"
-    );
+    await expect(service.syncKEV()).rejects.toThrow("KEV sync failed: Database connection failed");
   });
 });

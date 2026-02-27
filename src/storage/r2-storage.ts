@@ -1,15 +1,15 @@
 /**
  * Cloudflare R2 Storage Provider
- * 
+ *
  * Used for Cloudflare Workers deployment.
  * Stores files in R2 buckets.
- * 
+ *
  * Note: This implementation requires the R2 bucket binding to be passed in,
  * as Cloudflare Workers don't have access to environment variables in the same way.
  */
 
-import { StorageProvider } from './storage-interface';
-import { Writable } from 'node:stream';
+import { StorageProvider } from "./storage-interface";
+import { Writable } from "node:stream";
 
 export class R2Storage implements StorageProvider {
   private bucket: R2Bucket;
@@ -67,14 +67,17 @@ export class R2Storage implements StorageProvider {
     await this.bucket.delete(path);
   }
 
-  getType(): 'r2' {
-    return 'r2';
+  getType(): "r2" {
+    return "r2";
   }
 }
 
 // Type definition for R2Bucket (from @cloudflare/workers-types)
 export interface R2Bucket {
-  put(key: string, value: string | ArrayBuffer | ArrayBufferView | ReadableStream | Blob): Promise<R2Object>;
+  put(
+    key: string,
+    value: string | ArrayBuffer | ArrayBufferView | ReadableStream | Blob
+  ): Promise<R2Object>;
   get(key: string): Promise<R2Object | null>;
   head(key: string): Promise<R2Object | null>;
   delete(key: string | string[]): Promise<void>;
@@ -103,4 +106,3 @@ export interface R2HTTPMetadata {
   cacheControl?: string;
   cacheExpiry?: Date;
 }
-

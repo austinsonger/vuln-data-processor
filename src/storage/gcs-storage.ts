@@ -8,12 +8,12 @@
  * Install with: npm install @google-cloud/storage
  */
 
-import { StorageProvider } from './storage-interface';
+import { StorageProvider } from "./storage-interface";
 
 // Dynamic import to avoid breaking CLI when GCS dependencies aren't installed
 let Storage: any;
 try {
-  Storage = require('@google-cloud/storage').Storage;
+  Storage = require("@google-cloud/storage").Storage;
 } catch (error) {
   // GCS dependencies not installed - this is OK for local development
   Storage = null;
@@ -26,12 +26,12 @@ export class GCSStorage implements StorageProvider {
   constructor(bucketName?: string) {
     if (!Storage) {
       throw new Error(
-        'Google Cloud Storage dependencies not installed. ' +
-        'Install with: npm install @google-cloud/storage'
+        "Google Cloud Storage dependencies not installed. " +
+          "Install with: npm install @google-cloud/storage"
       );
     }
     this.storage = new Storage();
-    this.bucketName = bucketName || process.env.GCS_BUCKET || 'vuln-data-exports';
+    this.bucketName = bucketName || process.env.GCS_BUCKET || "vuln-data-exports";
   }
 
   private get bucket() {
@@ -48,7 +48,7 @@ export class GCSStorage implements StorageProvider {
     return this.bucket.file(path).createWriteStream({
       resumable: false,
       metadata: {
-        contentType: 'application/json',
+        contentType: "application/json",
       },
     });
   }
@@ -56,7 +56,7 @@ export class GCSStorage implements StorageProvider {
   async read(path: string): Promise<string> {
     const file = this.bucket.file(path);
     const [data] = await file.download();
-    return data.toString('utf-8');
+    return data.toString("utf-8");
   }
 
   async exists(path: string): Promise<boolean> {
@@ -70,8 +70,7 @@ export class GCSStorage implements StorageProvider {
     await file.delete();
   }
 
-  getType(): 'gcs' {
-    return 'gcs';
+  getType(): "gcs" {
+    return "gcs";
   }
 }
-

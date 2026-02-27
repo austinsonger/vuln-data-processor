@@ -67,16 +67,20 @@ export class NVDClient {
       const validated = nvdApiResponseSchema.parse(data);
       const duration = Date.now() - startTime;
 
-      logger.info("Successfully fetched CVEs from NVD", {
-        operation: "fetchCVEs",
-        startIndex: validated.startIndex,
-        resultsPerPage: validated.resultsPerPage,
-        totalResults: validated.totalResults,
-      }, {
-        fetchedCount: validated.vulnerabilities.length,
-        duration,
-        throughput: Math.round((validated.vulnerabilities.length / duration) * 1000),
-      });
+      logger.info(
+        "Successfully fetched CVEs from NVD",
+        {
+          operation: "fetchCVEs",
+          startIndex: validated.startIndex,
+          resultsPerPage: validated.resultsPerPage,
+          totalResults: validated.totalResults,
+        },
+        {
+          fetchedCount: validated.vulnerabilities.length,
+          duration,
+          throughput: Math.round((validated.vulnerabilities.length / duration) * 1000),
+        }
+      );
 
       return validated;
     } catch (error) {
@@ -208,4 +212,3 @@ export class NVDClient {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }
-

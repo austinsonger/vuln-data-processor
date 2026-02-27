@@ -156,17 +156,21 @@ export function transformNvdToKev(cve: NVDCveItem): CVEVulnerabilityInsertRecord
     const publishedDate = new Date(cve.published);
     const lastModifiedDate = new Date(cve.lastModified);
 
-    logger.debug("CVE transformation details", {
-      operation: "transformNvdToKev",
-      cveId: cve.id,
-    }, {
-      vendor,
-      product,
-      cweId,
-      cvssV31Score,
-      cvssV4Score,
-      cvssV2Score,
-    });
+    logger.debug(
+      "CVE transformation details",
+      {
+        operation: "transformNvdToKev",
+        cveId: cve.id,
+      },
+      {
+        vendor,
+        product,
+        cweId,
+        cvssV31Score,
+        cvssV4Score,
+        cvssV2Score,
+      }
+    );
 
     return {
       cve_id: cve.id,
@@ -223,14 +227,10 @@ export function transformNvdToKev(cve: NVDCveItem): CVEVulnerabilityInsertRecord
       cna_x_generator_engine: null,
     };
   } catch (error) {
-    logger.error(
-      "Error transforming CVE to KEV record",
-      error,
-      {
-        operation: "transformNvdToKev",
-        cveId: cve.id,
-      }
-    );
+    logger.error("Error transforming CVE to KEV record", error, {
+      operation: "transformNvdToKev",
+      cveId: cve.id,
+    });
     throw error;
   }
 }
@@ -247,38 +247,44 @@ export function transformBatch(cves: NVDCveItem[]): CVEVulnerabilityInsertRecord
     batchSize: cves.length,
   });
 
-  const records = cves.map((cve) => {
-    try {
-      return transformNvdToKev(cve);
-    } catch (error) {
-      errors.push({
-        cveId: cve.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      logger.warn(
-        "Failed to transform CVE",
-        {
-          operation: "transformBatch",
+  const records = cves
+    .map((cve) => {
+      try {
+        return transformNvdToKev(cve);
+      } catch (error) {
+        errors.push({
           cveId: cve.id,
-        },
-        { error: error instanceof Error ? error.message : String(error) }
-      );
-      // Return null for failed transformations, will be filtered out
-      return null as any;
-    }
-  }).filter((record) => record !== null);
+          error: error instanceof Error ? error.message : String(error),
+        });
+        logger.warn(
+          "Failed to transform CVE",
+          {
+            operation: "transformBatch",
+            cveId: cve.id,
+          },
+          { error: error instanceof Error ? error.message : String(error) }
+        );
+        // Return null for failed transformations, will be filtered out
+        return null as any;
+      }
+    })
+    .filter((record) => record !== null);
 
   const duration = Date.now() - startTime;
 
-  logger.info("Batch transformation completed", {
-    operation: "transformBatch",
-  }, {
-    inputCount: cves.length,
-    outputCount: records.length,
-    failedCount: errors.length,
-    duration,
-    throughput: Math.round((cves.length / duration) * 1000),
-  });
+  logger.info(
+    "Batch transformation completed",
+    {
+      operation: "transformBatch",
+    },
+    {
+      inputCount: cves.length,
+      outputCount: records.length,
+      failedCount: errors.length,
+      duration,
+      throughput: Math.round((cves.length / duration) * 1000),
+    }
+  );
 
   if (errors.length > 0) {
     logger.warn(
@@ -295,4 +301,3 @@ export function transformBatch(cves: NVDCveItem[]): CVEVulnerabilityInsertRecord
 
   return records;
 }
-

@@ -27,7 +27,9 @@ export interface KEVSyncResult {
 
 export interface KEVSyncDependencies {
   kevClient?: {
-    downloadCatalog: (options?: { onProgress?: (current: number, total: number) => void }) => Promise<KEVCatalog>;
+    downloadCatalog: (options?: {
+      onProgress?: (current: number, total: number) => void;
+    }) => Promise<KEVCatalog>;
   };
   nvdClient?: {
     fetchCVEs: (options: { cveId?: string }) => Promise<NVDApiResponse>;
@@ -35,7 +37,9 @@ export interface KEVSyncDependencies {
   dbClient?: {
     testConnection: () => Promise<boolean>;
     getKEVByCveId: (cveId: string) => Promise<unknown | null>;
-    insertKEV: (record: ReturnType<typeof transformNvdToKev> & Record<string, unknown>) => Promise<unknown>;
+    insertKEV: (
+      record: ReturnType<typeof transformNvdToKev> & Record<string, unknown>
+    ) => Promise<unknown>;
     updateKEVMetadata: (
       cveId: string,
       updates: {
@@ -60,8 +64,7 @@ export class KEVSyncService {
     this.kevClient = deps.kevClient ?? new KEVClient();
     this.nvdClient = deps.nvdClient ?? new NVDClient();
     this.dbClient = deps.dbClient ?? new DatabaseClient();
-    this.maxMissingCveFetches =
-      deps.maxMissingCveFetches ?? env.MAX_MISSING_CVE_FETCHES;
+    this.maxMissingCveFetches = deps.maxMissingCveFetches ?? env.MAX_MISSING_CVE_FETCHES;
 
     const dbClientSource = deps.dbClient ? "injected" : "fallback";
     console.log(`[KEVSyncService] Initialized with ${dbClientSource} dbClient`);
@@ -138,9 +141,7 @@ export class KEVSyncService {
       result.duration = (Date.now() - startTime) / 1000;
       return result;
     } catch (error) {
-      throw new Error(
-        `KEV sync failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw new Error(`KEV sync failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -157,9 +158,7 @@ export class KEVSyncService {
 
       if (!existing) {
         if (this.missingFetches >= this.maxMissingCveFetches) {
-          throw new Error(
-            `Missing CVE fetch limit reached (${this.maxMissingCveFetches})`
-          );
+          throw new Error(`Missing CVE fetch limit reached (${this.maxMissingCveFetches})`);
         }
 
         this.missingFetches += 1;
@@ -192,9 +191,7 @@ export class KEVSyncService {
     } catch (error) {
       // Re-throw with additional context
       const errorMessage = error instanceof Error ? error.message : String(error);
-      throw new Error(
-        `Failed to process KEV record ${kevVuln.cveID}: ${errorMessage}`
-      );
+      throw new Error(`Failed to process KEV record ${kevVuln.cveID}: ${errorMessage}`);
     }
   }
 

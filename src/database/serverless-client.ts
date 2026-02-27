@@ -5,8 +5,8 @@
  * with connection pooling and reuse across invocations.
  */
 
-import postgres from 'postgres';
-import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
 
 /**
  * Global connection instance for reuse across serverless invocations
@@ -22,13 +22,11 @@ let globalDb: ReturnType<typeof drizzle> | null = null;
  */
 function parseCloudSQLUrl(url: string): string | postgres.Options<{}> {
   // Check if it's a Cloud SQL Unix socket URL
-  if (url.includes('?host=/cloudsql/')) {
+  if (url.includes("?host=/cloudsql/")) {
     const match = url.match(/postgresql:\/\/([^:]+):([^@]+)@\/([^?]+)\?host=(.+)/);
     if (match) {
       const [, username, password, database, rawPath] = match;
-      const socketDir = rawPath.endsWith('/')
-        ? rawPath.slice(0, -1)
-        : rawPath;
+      const socketDir = rawPath.endsWith("/") ? rawPath.slice(0, -1) : rawPath;
       const socketPath = `${socketDir}/.s.PGSQL.5432`;
       return {
         // postgres.js expects a Unix socket file path, not just a directory
@@ -66,7 +64,7 @@ export function getServerlessDb(connectionString?: string): ReturnType<typeof dr
   const dbUrl = connectionString || process.env.DATABASE_URL;
 
   if (!dbUrl) {
-    throw new Error('DATABASE_URL environment variable is not set');
+    throw new Error("DATABASE_URL environment variable is not set");
   }
 
   // Parse Cloud SQL URL if needed
@@ -74,20 +72,21 @@ export function getServerlessDb(connectionString?: string): ReturnType<typeof dr
 
   // Create new connection with serverless-optimized settings
   // postgres() accepts either a string or options object
-  globalConnection = typeof connectionOptions === 'string'
-    ? postgres(connectionOptions, {
-        max: 1, // Single connection per function instance
-        idle_timeout: 20, // Close idle connections after 20 seconds
-        connect_timeout: 10, // Timeout connection attempts after 10 seconds
-        max_lifetime: 60 * 30, // Close connections after 30 minutes
-      })
-    : postgres({
-        ...connectionOptions,
-        max: 1,
-        idle_timeout: 20,
-        connect_timeout: 10,
-        max_lifetime: 60 * 30,
-      });
+  globalConnection =
+    typeof connectionOptions === "string"
+      ? postgres(connectionOptions, {
+          max: 1, // Single connection per function instance
+          idle_timeout: 20, // Close idle connections after 20 seconds
+          connect_timeout: 10, // Timeout connection attempts after 10 seconds
+          max_lifetime: 60 * 30, // Close connections after 30 minutes
+        })
+      : postgres({
+          ...connectionOptions,
+          max: 1,
+          idle_timeout: 20,
+          connect_timeout: 10,
+          max_lifetime: 60 * 30,
+        });
 
   // Create Drizzle instance
   globalDb = drizzle(globalConnection);
@@ -100,7 +99,7 @@ export function getServerlessDb(connectionString?: string): ReturnType<typeof dr
  */
 export function getServerlessClient(): postgres.Sql {
   if (!globalConnection) {
-    throw new Error('Database connection not initialized. Call getServerlessDb() first.');
+    throw new Error("Database connection not initialized. Call getServerlessDb() first.");
   }
   return globalConnection;
 }
@@ -131,7 +130,7 @@ export async function testServerlessConnection(maxRetries: number = 3): Promise<
       getServerlessDb();
       const sql = getServerlessClient();
       await sql`SELECT 1 as test`;
-      console.log('✅ Database connection successful');
+      console.log("✅ Database connection successful");
       return true;
     } catch (error) {
       console.error(`Database connection test failed (attempt ${attempt}/${maxRetries}):`, error);
@@ -144,7 +143,7 @@ export async function testServerlessConnection(maxRetries: number = 3): Promise<
       // Wait before retrying (exponential backoff: 1s, 2s, 4s)
       const delayMs = Math.pow(2, attempt - 1) * 1000;
       console.log(`⏳ Retrying in ${delayMs}ms...`);
-      await new Promise(resolve => setTimeout(resolve, delayMs));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
 
       // Reset connection for next attempt
       await closeServerlessDb();

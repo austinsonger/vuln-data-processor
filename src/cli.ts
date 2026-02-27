@@ -27,7 +27,10 @@ const COMMANDS = {
 /**
  * Parse command-line arguments
  */
-function parseArgs(): { command: string; options: ImportOptions & EPSSEnrichmentOptions & KEVSyncOptions & ExportOptions } {
+function parseArgs(): {
+  command: string;
+  options: ImportOptions & EPSSEnrichmentOptions & KEVSyncOptions & ExportOptions;
+} {
   const args = process.argv.slice(2);
   const command = args[0] || "help";
   const options: ImportOptions & EPSSEnrichmentOptions & KEVSyncOptions & ExportOptions = {
@@ -241,12 +244,16 @@ For more information, visit: https://github.com/austinsonger/vuln-data-processor
 async function main(): Promise<void> {
   const { command, options } = parseArgs();
 
-  logger.info("CLI command started", {
-    operation: "cli.main",
-    command,
-  }, {
-    options: JSON.stringify(options),
-  });
+  logger.info(
+    "CLI command started",
+    {
+      operation: "cli.main",
+      command,
+    },
+    {
+      options: JSON.stringify(options),
+    }
+  );
 
   switch (command) {
     case "import": {
@@ -261,11 +268,7 @@ async function main(): Promise<void> {
         });
         process.exit(0);
       } catch (error) {
-        logger.error(
-          "Import command failed",
-          error,
-          { operation: "cli.import" }
-        );
+        logger.error("Import command failed", error, { operation: "cli.import" });
         process.exit(1);
       }
       break;
@@ -279,16 +282,20 @@ async function main(): Promise<void> {
         });
         const result = await enrichmentService.enrichCVEs(options);
 
-        logger.info("Enrich command completed successfully", {
-          operation: "cli.enrich",
-        }, {
-          totalEpssRecords: result.totalEpssRecords,
-          totalMatched: result.totalMatched,
-          totalUpdated: result.totalUpdated,
-          totalFailed: result.totalFailed,
-          duration: result.duration,
-          errorCount: result.errors.length,
-        });
+        logger.info(
+          "Enrich command completed successfully",
+          {
+            operation: "cli.enrich",
+          },
+          {
+            totalEpssRecords: result.totalEpssRecords,
+            totalMatched: result.totalMatched,
+            totalUpdated: result.totalUpdated,
+            totalFailed: result.totalFailed,
+            duration: result.duration,
+            errorCount: result.errors.length,
+          }
+        );
 
         console.log("\n============================================================");
         console.log("📊 EPSS Enrichment Summary");
@@ -312,11 +319,7 @@ async function main(): Promise<void> {
         console.log("============================================================\n");
         process.exit(0);
       } catch (error) {
-        logger.error(
-          "Enrich command failed",
-          error,
-          { operation: "cli.enrich" }
-        );
+        logger.error("Enrich command failed", error, { operation: "cli.enrich" });
         process.exit(1);
       }
       break;
@@ -330,17 +333,21 @@ async function main(): Promise<void> {
         });
         const result = await kevSyncService.syncKEV(options);
 
-        logger.info("KEV sync command completed successfully", {
-          operation: "cli.kevSync",
-        }, {
-          catalogVersion: result.catalogVersion,
-          totalKevRecords: result.totalKevRecords,
-          totalMatched: result.totalMatched,
-          totalUpdated: result.totalUpdated,
-          totalFailed: result.totalFailed,
-          duration: result.duration,
-          errorCount: result.errors.length,
-        });
+        logger.info(
+          "KEV sync command completed successfully",
+          {
+            operation: "cli.kevSync",
+          },
+          {
+            catalogVersion: result.catalogVersion,
+            totalKevRecords: result.totalKevRecords,
+            totalMatched: result.totalMatched,
+            totalUpdated: result.totalUpdated,
+            totalFailed: result.totalFailed,
+            duration: result.duration,
+            errorCount: result.errors.length,
+          }
+        );
 
         console.log("\n============================================================");
         console.log("📊 CISA KEV Sync Summary");
@@ -366,11 +373,7 @@ async function main(): Promise<void> {
         console.log("============================================================\n");
         process.exit(0);
       } catch (error) {
-        logger.error(
-          "KEV sync command failed",
-          error,
-          { operation: "cli.kevSync" }
-        );
+        logger.error("KEV sync command failed", error, { operation: "cli.kevSync" });
         process.exit(1);
       }
       break;
@@ -385,13 +388,17 @@ async function main(): Promise<void> {
         });
         const result = await exportService.exportCVEs(options);
 
-        logger.info("Export command completed successfully", {
-          operation: "cli.export",
-        }, {
-          totalRecords: result.metadata.totalRecords,
-          exportDate: result.metadata.exportDate,
-          outputPath: options.outputPath,
-        });
+        logger.info(
+          "Export command completed successfully",
+          {
+            operation: "cli.export",
+          },
+          {
+            totalRecords: result.metadata.totalRecords,
+            exportDate: result.metadata.exportDate,
+            outputPath: options.outputPath,
+          }
+        );
 
         if (options.outputPath) {
           console.log("\n============================================================");
@@ -405,11 +412,7 @@ async function main(): Promise<void> {
 
         process.exit(0);
       } catch (error) {
-        logger.error(
-          "Export command failed",
-          error,
-          { operation: "cli.export" }
-        );
+        logger.error("Export command failed", error, { operation: "cli.export" });
         process.exit(1);
       }
       break;
@@ -424,11 +427,6 @@ async function main(): Promise<void> {
 
 // Run CLI
 main().catch((error) => {
-  logger.error(
-    "Fatal CLI error",
-    error,
-    { operation: "cli.main" }
-  );
+  logger.error("Fatal CLI error", error, { operation: "cli.main" });
   process.exit(1);
 });
-

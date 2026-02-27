@@ -36,9 +36,7 @@ export class KEVClient {
   /**
    * Download and parse the CISA KEV catalog
    */
-  async downloadCatalog(
-    options: KEVClientOptions = {}
-  ): Promise<KEVCatalog> {
+  async downloadCatalog(options: KEVClientOptions = {}): Promise<KEVCatalog> {
     const { onProgress } = options;
 
     console.log(`📥 Downloading CISA KEV catalog from ${this.KEV_URL}...`);
@@ -92,4 +90,3 @@ export class KEVClient {
     return catalog.vulnerabilities.find((vuln) => vuln.cveID === cveId);
   }
 }
-

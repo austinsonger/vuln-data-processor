@@ -170,11 +170,15 @@ class Logger {
     stats?: Record<string, any>,
     context?: Omit<LogContext, "operation" | "duration">
   ): void {
-    this.info(`Completed ${operation}`, {
-      operation,
-      duration,
-      ...context,
-    }, stats);
+    this.info(
+      `Completed ${operation}`,
+      {
+        operation,
+        duration,
+        ...context,
+      },
+      stats
+    );
   }
 
   /**
@@ -215,4 +219,3 @@ class Logger {
 }
 
 export const logger = new Logger(env.LOG_LEVEL);
-

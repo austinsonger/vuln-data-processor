@@ -11,10 +11,9 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .refine(
-      (val) => val.startsWith("postgres://") || val.startsWith("postgresql://"),
-      { message: "Must be a valid PostgreSQL connection string" }
-    )
+    .refine((val) => val.startsWith("postgres://") || val.startsWith("postgresql://"), {
+      message: "Must be a valid PostgreSQL connection string",
+    })
     .describe("PostgreSQL connection string"),
 
   // NVD API configuration

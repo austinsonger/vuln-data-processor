@@ -95,4 +95,3 @@ export interface UpsertResult {
   failed: number;
   errors: Array<{ cve_id: string; error: string }>;
 }
-

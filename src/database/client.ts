@@ -10,7 +10,11 @@ import { eq, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
 import { cveVulnerabilities } from "./schema";
-import type { CVEVulnerabilityInsertRecord, CVEVulnerabilityRecord, UpsertResult } from "../types/database";
+import type {
+  CVEVulnerabilityInsertRecord,
+  CVEVulnerabilityRecord,
+  UpsertResult,
+} from "../types/database";
 
 export class DatabaseClient {
   private client: postgres.Sql;
@@ -30,9 +34,7 @@ export class DatabaseClient {
       connect_timeout: 10,
     };
     this.client =
-      typeof config === "string"
-        ? postgres(config, options)
-        : postgres({ ...config, ...options });
+      typeof config === "string" ? postgres(config, options) : postgres({ ...config, ...options });
     this.db = drizzle(this.client);
 
     logger.info("Database client initialized", {
@@ -53,9 +55,13 @@ export class DatabaseClient {
       await this.db.execute(sql`SELECT 1 as test`);
       const duration = Date.now() - startTime;
 
-      logger.info("Database connection successful", {
-        operation: "testConnection",
-      }, { duration });
+      logger.info(
+        "Database connection successful",
+        {
+          operation: "testConnection",
+        },
+        { duration }
+      );
       return true;
     } catch (error) {
       const duration = Date.now() - startTime;
@@ -86,10 +92,14 @@ export class DatabaseClient {
         .returning();
 
       const duration = Date.now() - startTime;
-      logger.debug("KEV record inserted successfully", {
-        operation: "insertKEV",
-        cveId: record.cve_id,
-      }, { duration });
+      logger.debug(
+        "KEV record inserted successfully",
+        {
+          operation: "insertKEV",
+          cveId: record.cve_id,
+        },
+        { duration }
+      );
 
       return this.mapFromSchema(inserted) as CVEVulnerabilityRecord;
     } catch (error) {
@@ -179,15 +189,19 @@ export class DatabaseClient {
     }
 
     const duration = Date.now() - startTime;
-    logger.info("Upsert operation completed", {
-      operation: "upsertKEVs",
-    }, {
-      inserted: result.inserted,
-      updated: result.updated,
-      failed: result.failed,
-      duration,
-      throughput: Math.round((records.length / duration) * 1000),
-    });
+    logger.info(
+      "Upsert operation completed",
+      {
+        operation: "upsertKEVs",
+      },
+      {
+        inserted: result.inserted,
+        updated: result.updated,
+        failed: result.failed,
+        duration,
+        throughput: Math.round((records.length / duration) * 1000),
+      }
+    );
 
     return result;
   }
@@ -230,15 +244,19 @@ export class DatabaseClient {
       totalResult.failed += batchResult.failed;
       totalResult.errors.push(...batchResult.errors);
 
-      logger.debug("Batch processing completed", {
-        operation: "batchUpsertKEVs",
-        batchNumber,
-        totalBatches,
-      }, {
-        inserted: batchResult.inserted,
-        updated: batchResult.updated,
-        failed: batchResult.failed,
-      });
+      logger.debug(
+        "Batch processing completed",
+        {
+          operation: "batchUpsertKEVs",
+          batchNumber,
+          totalBatches,
+        },
+        {
+          inserted: batchResult.inserted,
+          updated: batchResult.updated,
+          failed: batchResult.failed,
+        }
+      );
     }
 
     const duration = Date.now() - startTime;
@@ -272,11 +290,7 @@ export class DatabaseClient {
 
       return record ? ({ cve_id: record.cveId } as CVEVulnerabilityRecord) : null;
     } catch (error) {
-      logger.error(
-        "Failed to look up KEV record",
-        error,
-        { operation: "getKEVByCveId", cveId }
-      );
+      logger.error("Failed to look up KEV record", error, { operation: "getKEVByCveId", cveId });
       throw error;
     }
   }
@@ -389,7 +403,9 @@ export class DatabaseClient {
       cvss_v31_base_severity: record.cvssV31BaseSeverity,
       cvss_v31_vector_string: record.cvssV31VectorString,
       cvss_v31_attack_vector: record.cvssV31AttackVector,
-      cvss_v31_exploitability_score: record.cvssV31ExploitabilityScore ? parseFloat(record.cvssV31ExploitabilityScore) : null,
+      cvss_v31_exploitability_score: record.cvssV31ExploitabilityScore
+        ? parseFloat(record.cvssV31ExploitabilityScore)
+        : null,
 
       // CVSS v2.0 scoring (legacy)
       cvss_v2_base_score: record.cvssV2BaseScore ? parseFloat(record.cvssV2BaseScore) : null,
@@ -415,11 +431,7 @@ export class DatabaseClient {
         operation: "close",
       });
     } catch (error) {
-      logger.error(
-        "Error closing database connection",
-        error,
-        { operation: "close" }
-      );
+      logger.error("Error closing database connection", error, { operation: "close" });
       throw error;
     }
   }

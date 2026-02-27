@@ -1,16 +1,16 @@
 /**
  * Storage Provider Factory
- * 
+ *
  * Creates the appropriate storage provider based on the STORAGE_PROVIDER environment variable.
  * Defaults to 'local' for backward compatibility with existing CLI.
  */
 
-import { StorageProvider } from './storage-interface';
-import { LocalStorage } from './local-storage';
-import { GCSStorage } from './gcs-storage';
-import { R2Storage, R2Bucket } from './r2-storage';
+import { StorageProvider } from "./storage-interface";
+import { LocalStorage } from "./local-storage";
+import { GCSStorage } from "./gcs-storage";
+import { R2Storage, R2Bucket } from "./r2-storage";
 
-export type StorageType = 'local' | 'gcs' | 'r2';
+export type StorageType = "local" | "gcs" | "r2";
 
 /**
  * Create a storage provider based on environment configuration
@@ -26,19 +26,19 @@ export function createStorage(
     r2PublicUrl?: string;
   }
 ): StorageProvider {
-  const storageType = type || (process.env.STORAGE_PROVIDER as StorageType) || 'local';
+  const storageType = type || (process.env.STORAGE_PROVIDER as StorageType) || "local";
 
   switch (storageType) {
-    case 'gcs':
+    case "gcs":
       return new GCSStorage(options?.gcsBucket);
 
-    case 'r2':
+    case "r2":
       if (!options?.r2Bucket) {
-        throw new Error('R2 bucket is required for R2 storage provider');
+        throw new Error("R2 bucket is required for R2 storage provider");
       }
       return new R2Storage(options.r2Bucket, options.r2PublicUrl);
 
-    case 'local':
+    case "local":
     default:
       return new LocalStorage();
   }
@@ -48,6 +48,5 @@ export function createStorage(
  * Get the current storage type from environment
  */
 export function getStorageType(): StorageType {
-  return (process.env.STORAGE_PROVIDER as StorageType) || 'local';
+  return (process.env.STORAGE_PROVIDER as StorageType) || "local";
 }
-

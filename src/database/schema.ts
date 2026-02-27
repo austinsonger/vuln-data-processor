@@ -5,7 +5,16 @@
  * Matches Gondor's database schema
  */
 
-import { pgTable, uuid, varchar, date, text, numeric, timestamp, boolean } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  uuid,
+  varchar,
+  date,
+  text,
+  numeric,
+  timestamp,
+  boolean,
+} from "drizzle-orm/pg-core";
 
 /**
  * Known Exploited Vulnerabilities Table
@@ -54,4 +63,3 @@ export type CVEVulnerabilityInsert = typeof cveVulnerabilities.$inferInsert;
  * Type inference for select operations
  */
 export type CVEVulnerabilitySelect = typeof cveVulnerabilities.$inferSelect;
-

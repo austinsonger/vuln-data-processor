@@ -103,13 +103,17 @@ export class CVEImporter {
         const kevRecords = transformBatch(cveBatch);
 
         if (options.dryRun) {
-          logger.info("DRY RUN: Would import records", {
-            operation: "CVEImporter.import",
-            dryRun: true,
-          }, {
-            recordCount: kevRecords.length,
-            sampleCveIds: kevRecords.slice(0, 5).map((r) => r.cve_id),
-          });
+          logger.info(
+            "DRY RUN: Would import records",
+            {
+              operation: "CVEImporter.import",
+              dryRun: true,
+            },
+            {
+              recordCount: kevRecords.length,
+              sampleCveIds: kevRecords.slice(0, 5).map((r) => r.cve_id),
+            }
+          );
         } else {
           logger.info("Importing records to database", {
             operation: "CVEImporter.import",
@@ -126,13 +130,17 @@ export class CVEImporter {
           stats.totalFailed += result.failed;
           stats.errors.push(...result.errors);
 
-          logger.debug("Batch import completed", {
-            operation: "CVEImporter.import",
-          }, {
-            inserted: result.inserted,
-            updated: result.updated,
-            failed: result.failed,
-          });
+          logger.debug(
+            "Batch import completed",
+            {
+              operation: "CVEImporter.import",
+            },
+            {
+              inserted: result.inserted,
+              updated: result.updated,
+              failed: result.failed,
+            }
+          );
         }
       }
 
@@ -214,4 +222,3 @@ export class CVEImporter {
     console.log("=".repeat(60) + "\n");
   }
 }
-

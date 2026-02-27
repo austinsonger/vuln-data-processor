@@ -1,13 +1,13 @@
 /**
  * Local Filesystem Storage Provider
- * 
+ *
  * Used for CLI and local development.
  * Stores files on the local filesystem.
  */
 
-import { writeFile, readFile, access, unlink } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
-import { StorageProvider } from './storage-interface';
+import { writeFile, readFile, access, unlink } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { StorageProvider } from "./storage-interface";
 
 export class LocalStorage implements StorageProvider {
   async write(path: string, data: string | Buffer): Promise<string> {
@@ -16,11 +16,11 @@ export class LocalStorage implements StorageProvider {
   }
 
   createWriteStream(path: string): NodeJS.WritableStream {
-    return createWriteStream(path, { encoding: 'utf-8' });
+    return createWriteStream(path, { encoding: "utf-8" });
   }
 
   async read(path: string): Promise<string> {
-    return readFile(path, 'utf-8');
+    return readFile(path, "utf-8");
   }
 
   async exists(path: string): Promise<boolean> {
@@ -36,8 +36,7 @@ export class LocalStorage implements StorageProvider {
     await unlink(path);
   }
 
-  getType(): 'local' {
-    return 'local';
+  getType(): "local" {
+    return "local";
   }
 }
-

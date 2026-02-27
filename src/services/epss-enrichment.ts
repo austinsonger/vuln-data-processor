@@ -93,7 +93,9 @@ export class EPSSEnrichmentService {
       result.totalFailed += batchResult.failed;
       result.errors.push(...batchResult.errors);
 
-      console.log(`   ✅ Matched: ${batchResult.matched}, Updated: ${batchResult.updated}, Failed: ${batchResult.failed}`);
+      console.log(
+        `   ✅ Matched: ${batchResult.matched}, Updated: ${batchResult.updated}, Failed: ${batchResult.failed}`
+      );
     }
 
     result.duration = (Date.now() - startTime) / 1000;
@@ -107,8 +109,18 @@ export class EPSSEnrichmentService {
   private async processBatch(
     batch: EPSSRecord[],
     dryRun: boolean
-  ): Promise<{ matched: number; updated: number; failed: number; errors: Array<{ cve: string; error: string }> }> {
-    const result = { matched: 0, updated: 0, failed: 0, errors: [] as Array<{ cve: string; error: string }> };
+  ): Promise<{
+    matched: number;
+    updated: number;
+    failed: number;
+    errors: Array<{ cve: string; error: string }>;
+  }> {
+    const result = {
+      matched: 0,
+      updated: 0,
+      failed: 0,
+      errors: [] as Array<{ cve: string; error: string }>,
+    };
 
     for (const epssRecord of batch) {
       try {
@@ -149,4 +161,3 @@ export class EPSSEnrichmentService {
     return result;
   }
 }
-
