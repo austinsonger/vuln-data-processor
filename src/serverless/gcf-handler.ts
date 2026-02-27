@@ -172,16 +172,17 @@ export function createGcfHandlers(
           // Avoid ORM-generated inserts over stale schema columns by pinning insert columns explicitly.
           await serverlessDb.execute(sql`
             INSERT INTO cve_vulnerabilities
-              (cve_id, vendor_project, product, vulnerability_name, date_added, due_date, required_action)
+              (cve_id, vendor_project, product, vulnerability_name, date_added, due_date, required_action, is_kev)
             VALUES
-              (${cveId}, ${vendorProject}, ${product}, ${vulnerabilityName}, ${dateAdded}, ${dueDate}, ${requiredAction})
+              (${cveId}, ${vendorProject}, ${product}, ${vulnerabilityName}, ${dateAdded}, ${dueDate}, ${requiredAction}, true)
             ON CONFLICT (cve_id) DO UPDATE SET
               vendor_project = EXCLUDED.vendor_project,
               product = EXCLUDED.product,
               vulnerability_name = EXCLUDED.vulnerability_name,
               date_added = EXCLUDED.date_added,
               due_date = EXCLUDED.due_date,
-              required_action = EXCLUDED.required_action
+              required_action = EXCLUDED.required_action,
+              is_kev = true
           `);
 
           return mapped;
@@ -205,6 +206,9 @@ export function createGcfHandlers(
           }
           if (updates.vulnerabilityName) {
             updateSet.vulnerabilityName = updates.vulnerabilityName;
+          }
+          if (updates.isKev !== undefined) {
+            updateSet.isKev = updates.isKev;
           }
 
           if (Object.keys(updateSet).length === 0) {

@@ -5,7 +5,7 @@
  * Matches Gondor's database schema
  */
 
-import { pgTable, uuid, varchar, date, text, numeric, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, date, text, numeric, timestamp, boolean } from "drizzle-orm/pg-core";
 
 /**
  * Known Exploited Vulnerabilities Table
@@ -28,6 +28,7 @@ export const cveVulnerabilities = pgTable("cve_vulnerabilities", {
   dateAdded: date("date_added").notNull(),
   dueDate: date("due_date").notNull(),
   requiredAction: text("required_action").notNull(),
+  isKev: boolean("is_kev").notNull().default(false),
 
   // CVSS v3.1 scoring (most common)
   cvssV31BaseScore: numeric("cvss_v31_base_score"),

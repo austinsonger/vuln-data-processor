@@ -205,6 +205,7 @@ export class KEVSyncService {
       dueDate: new Date(kevVuln.dueDate),
       requiredAction: kevVuln.requiredAction,
       vulnerabilityName: kevVuln.vulnerabilityName,
+      isKev: true,
     };
   }
 }

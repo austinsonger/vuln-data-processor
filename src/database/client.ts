@@ -292,6 +292,7 @@ export class DatabaseClient {
       dueDate?: Date | null;
       requiredAction?: string | null;
       vulnerabilityName?: string | null;
+      isKev?: boolean;
     }
   ): Promise<boolean> {
     const updateSet: any = {};
@@ -307,6 +308,9 @@ export class DatabaseClient {
     }
     if (updates.vulnerabilityName) {
       updateSet.vulnerabilityName = updates.vulnerabilityName;
+    }
+    if (updates.isKev !== undefined) {
+      updateSet.isKev = updates.isKev;
     }
 
     if (Object.keys(updateSet).length === 0) {
