@@ -1,5 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, beforeAll } from "bun:test";
 import { KEVSyncService } from "./kev-sync";
+
+beforeAll(() => {
+  process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/test";
+  process.env.NVD_API_KEY = "test-api-key";
+});
 
 class FakeKEVClient {
   constructor(private catalog: any) {}
